@@ -79,6 +79,12 @@ launchctl kickstart -k gui/$UID/com.calmirror.sync
 bash uninstall.sh
 ```
 
+Проверить логику скрипта без Exchange и без доступа к календарям (системные модули календаря подменяются заглушками из `tests/stubs`, поэтому достаточно обычного `python3`):
+
+```bash
+python3 -m unittest
+```
+
 ## Настройки
 
 Задаются переменными окружения при запуске `install.sh`:
