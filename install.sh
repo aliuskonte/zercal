@@ -1,18 +1,44 @@
 #!/bin/bash
 # CalMirror — установка зеркала календаря Exchange -> iCloud на macOS.
 # Запуск:  bash install.sh
+# Повторный запуск с другими CALMIRROR_* просто обновляет настройки (сеть не нужна).
 set -euo pipefail
 
+trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+fail() { echo "ОШИБКА: $*" >&2; exit 1; }
+
 SRC_CALENDAR="${CALMIRROR_SRC:-Календарь}"
+SRC_ACCOUNT="${CALMIRROR_SRC_ACCOUNT:-}"
 DST_CALENDAR="${CALMIRROR_DST:-Calendar_Name}"
-DAYS_BACK="${CALMIRROR_DAYS_BACK:-30}"
-DAYS_AHEAD="${CALMIRROR_DAYS_AHEAD:-30}"
-DETAIL="${CALMIRROR_DETAIL:-full}"
+DST_ACCOUNT="${CALMIRROR_DST_ACCOUNT:-iCloud}"
+DAYS_BACK="$(trim "${CALMIRROR_DAYS_BACK:-30}")"
+DAYS_AHEAD="$(trim "${CALMIRROR_DAYS_AHEAD:-30}")"
+DETAIL="$(lower "$(trim "${CALMIRROR_DETAIL:-full}")")"
+ALARMS="$(lower "$(trim "${CALMIRROR_ALARMS:-source}")")"
+SKIP_DECLINED="${CALMIRROR_SKIP_DECLINED:-1}"
 GUARD_EMPTY="${CALMIRROR_GUARD_EMPTY:-1}"
-INTERVAL="${CALMIRROR_INTERVAL:-900}"
+INTERVAL="$(trim "${CALMIRROR_INTERVAL:-900}")"
 REBUILD_APP="${CALMIRROR_REBUILD:-0}"
 
+# Проверяем настройки здесь, чтобы опечатка была видна сразу в терминале,
+# а не через 15 минут в логе.
+case "$DETAIL" in
+  full|light|busy) ;;
+  *) fail "CALMIRROR_DETAIL=«${DETAIL}» не поддерживается; допустимо: full, light, busy" ;;
+esac
+[[ "$DAYS_BACK" =~ ^[0-9]+$ && "$DAYS_AHEAD" =~ ^[0-9]+$ ]] \
+  || fail "CALMIRROR_DAYS_BACK и CALMIRROR_DAYS_AHEAD — целые числа не меньше нуля"
+[[ "$INTERVAL" =~ ^[0-9]+$ && "$INTERVAL" -ge 60 ]] \
+  || fail "CALMIRROR_INTERVAL — целое число секунд, не меньше 60"
+[[ "$ALARMS" == source || "$ALARMS" == off || "$ALARMS" =~ ^[0-9]+$ ]] \
+  || fail "CALMIRROR_ALARMS=«${ALARMS}» не поддерживается; допустимо: source, off или число минут"
+[ "$SRC_CALENDAR" != "$DST_CALENDAR" ] \
+  || fail "исходный и целевой календари названы одинаково («${SRC_CALENDAR}»)"
+
 APPSUP="$HOME/Library/Application Support/CalMirror"
+VENV="$APPSUP/venv"
+PY="$VENV/bin/python3"
 APPDIR="$HOME/Applications"
 APP="$APPDIR/CalMirror.app"
 PLIST="$HOME/Library/LaunchAgents/com.calmirror.sync.plist"
@@ -24,36 +50,51 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Безопасная подстановка значения в одинарные кавычки shell.
 shq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
+# Python на маке даёт пакет Command Line Tools; без него /usr/bin/python3 —
+# заглушка, которая лишь предлагает их установить.
+xcode-select -p >/dev/null 2>&1 \
+  || fail "нужны Command Line Tools: выполните  xcode-select --install  и запустите установку снова"
+
 echo "==> Каталоги"
 mkdir -p "$APPSUP" "$APPDIR" "$HOME/Library/LaunchAgents" "$(dirname "$LOG")"
 
 echo "==> Копирую скрипт"
 cp "$HERE/calmirror.py" "$APPSUP/calmirror.py"
 
-echo "==> Виртуальное окружение и PyObjC (нужен интернет)"
-if [ ! -x "$APPSUP/venv/bin/python3" ]; then
-  /usr/bin/python3 -m venv "$APPSUP/venv"
+# Окружение пересоздаём, только если его нет или оно сломано (например, после
+# обновления Command Line Tools); PyObjC ставим, только если он не импортируется.
+if ! "$PY" -c 'import sys' >/dev/null 2>&1; then
+  echo "==> Создаю окружение Python"
+  rm -rf "$VENV"
+  /usr/bin/python3 -m venv "$VENV"
 fi
-"$APPSUP/venv/bin/python3" -m pip install --quiet --upgrade pip
-"$APPSUP/venv/bin/python3" -m pip install --quiet \
-  "pyobjc-core" "pyobjc-framework-Cocoa" "pyobjc-framework-EventKit"
+if "$PY" -c 'import objc, Foundation, EventKit' >/dev/null 2>&1; then
+  echo "==> PyObjC уже установлен"
+else
+  echo "==> Ставлю PyObjC (нужен интернет)"
+  "$PY" -m pip install --quiet "pyobjc-core" "pyobjc-framework-Cocoa" "pyobjc-framework-EventKit"
+fi
 
 echo "==> Пишу runner"
 {
   echo '#!/bin/bash'
   echo 'export PYTHONIOENCODING=UTF-8'
   echo "export CALMIRROR_SRC=$(shq "$SRC_CALENDAR")"
+  echo "export CALMIRROR_SRC_ACCOUNT=$(shq "$SRC_ACCOUNT")"
   echo "export CALMIRROR_DST=$(shq "$DST_CALENDAR")"
+  echo "export CALMIRROR_DST_ACCOUNT=$(shq "$DST_ACCOUNT")"
   echo "export CALMIRROR_DAYS_BACK=$(shq "$DAYS_BACK")"
   echo "export CALMIRROR_DAYS_AHEAD=$(shq "$DAYS_AHEAD")"
   echo "export CALMIRROR_DETAIL=$(shq "$DETAIL")"
+  echo "export CALMIRROR_ALARMS=$(shq "$ALARMS")"
+  echo "export CALMIRROR_SKIP_DECLINED=$(shq "$SKIP_DECLINED")"
   echo "export CALMIRROR_GUARD_EMPTY=$(shq "$GUARD_EMPTY")"
   echo "LOG=$(shq "$LOG")"
   echo '# простая ротация: обрезаем лог больше 2 МБ'
   echo 'if [ -f "$LOG" ] && [ "$(stat -f%z "$LOG")" -gt 2097152 ]; then'
   echo '  tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"'
   echo 'fi'
-  echo "exec $(shq "$APPSUP/venv/bin/python3") $(shq "$APPSUP/calmirror.py") >> \"\$LOG\" 2>&1"
+  echo "exec $(shq "$PY") $(shq "$APPSUP/calmirror.py") >> \"\$LOG\" 2>&1"
 } > "$APPSUP/run.sh"
 chmod +x "$APPSUP/run.sh"
 
@@ -113,27 +154,40 @@ cat > "$PLIST" <<EOF
 EOF
 
 launchctl bootout "gui/$UID/$LABEL" 2>/dev/null || true
+loaded=0
 for attempt in 1 2 3; do
   if launchctl bootstrap "gui/$UID" "$PLIST" 2>/dev/null; then
+    loaded=1
     break
   fi
   sleep 2
-  if [ "$attempt" = 3 ]; then
-    echo "ВНИМАНИЕ: не удалось загрузить агент. Попробуйте вручную:"
-    echo "  launchctl bootstrap gui/\$UID \"$PLIST\""
-  fi
 done
+if [ "$loaded" != 1 ]; then
+  echo "ОШИБКА: не удалось загрузить агент автозапуска. Попробуйте вручную:" >&2
+  echo "  launchctl bootstrap gui/\$UID \"$PLIST\"" >&2
+  exit 1
+fi
 
 echo
 echo "Готово."
-echo "  Источник:  $SRC_CALENDAR"
-echo "  Приёмник:  $DST_CALENDAR (должен существовать в iCloud)"
-echo "  Окно:      -$DAYS_BACK / +$DAYS_AHEAD дней, детализация: $DETAIL"
+echo "  Источник:  $SRC_CALENDAR (${SRC_ACCOUNT:-любой аккаунт Exchange})"
+echo "  Приёмник:  $DST_CALENDAR (аккаунт $DST_ACCOUNT, должен существовать)"
+echo "  Окно:      -$DAYS_BACK / +$DAYS_AHEAD дней, детализация: $DETAIL, напоминания: $ALARMS"
 echo "  Запуск:    каждые $INTERVAL c"
 echo "  Лог:       $LOG"
 echo
-echo "Первый запуск — подтвердите запрос доступа к календарям."
+echo "Первый запуск — если macOS спросит доступ к календарям, нажмите «Разрешить»."
+lines_before="$( { wc -l < "$LOG" 2>/dev/null || echo 0; } | tr -d ' ')"
 launchctl kickstart -k "gui/$UID/$LABEL" 2>/dev/null || true
-sleep 8
+# Ждём до 30 с, пока в логе не появится результат первого прогона.
+for _ in $(seq 1 30); do
+  sleep 1
+  lines_now="$( { wc -l < "$LOG" 2>/dev/null || echo 0; } | tr -d ' ')"
+  [ "${lines_now:-0}" -gt "${lines_before:-0}" ] && break
+done
 echo
-tail -n 20 "$LOG" 2>/dev/null || echo "(лог пока пуст — подождите минуту и посмотрите $LOG)"
+if [ -s "$LOG" ]; then
+  tail -n 20 "$LOG"
+else
+  echo "(лог пока пуст — подождите минуту и посмотрите $LOG)"
+fi
