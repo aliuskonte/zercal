@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Подменный Foundation — ровно то, что использует calmirror.py."""
+"""Подменный Foundation — ровно то, что использует zercal.py."""
 import time as _time
 
 

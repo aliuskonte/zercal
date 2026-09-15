@@ -1,1 +1,1 @@
-# Проверки calmirror.py без доступа к календарям: python3 -m unittest
+# Проверки zercal.py без доступа к календарям: python3 -m unittest

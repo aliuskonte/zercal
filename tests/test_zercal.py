@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Проверка логики calmirror.py без Exchange и без доступа к календарям.
+"""Проверка логики zercal.py без Exchange и без доступа к календарям.
 
 Настоящие objc/Foundation/EventKit подменяются модулями из tests/stubs,
 поэтому проверки запускаются любым python3 из корня проекта:
@@ -19,12 +19,12 @@ sys.path.insert(0, os.path.join(HERE, "stubs"))
 if ROOT not in sys.path:
     sys.path.insert(1, ROOT)
 # Настройки из окружения разработчика не должны влиять на проверку.
-for _name in [k for k in os.environ if k.startswith("CALMIRROR_")]:
+for _name in [k for k in os.environ if k.startswith("ZERCAL_")]:
     del os.environ[_name]
 
 import EventKit as EK  # noqa: E402  (подменный)
 from Foundation import NSDate, NSURL  # noqa: E402  (подменный)
-import calmirror as cm  # noqa: E402
+import zercal as cm  # noqa: E402
 
 NOW = time.time()
 HOUR = 3600
@@ -90,12 +90,12 @@ class PureFunctionsTest(Base):
     """Функции без побочных эффектов: метка, ссылка, содержимое копии, ключи, выбор календарей."""
 
     def test_marker_roundtrip(self):
-        body = "Тело\nс ⟦calmirror⟧ 0123456789abcdef 0123456789abcdef похожим текстом"
+        body = "Тело\nс ⟦zercal⟧ 0123456789abcdef 0123456789abcdef похожим текстом"
         notes = cm.compose_notes(body, "a" * 16, "b" * 16)
         self.assertEqual(cm.parse_marker(notes), ("a" * 16, "b" * 16))  # берётся последняя метка
         self.assertIsNone(cm.parse_marker("без метки"))
         self.assertIsNone(cm.parse_marker(None))
-        self.assertEqual(cm.compose_notes("", "a" * 16, "b" * 16), "⟦calmirror⟧ %s %s" % ("a" * 16, "b" * 16))
+        self.assertEqual(cm.compose_notes("", "a" * 16, "b" * 16), "⟦zercal⟧ %s %s" % ("a" * 16, "b" * 16))
 
     def test_link_extraction(self):
         ev = EK.EKEvent(URL=NSURL("https://example.com/x"), notes="https://teams.microsoft.com/l/zzz")
@@ -157,7 +157,7 @@ class PureFunctionsTest(Base):
 
     def test_config_validation(self):
         cm.DETAIL = "minimal"
-        self.assertIn("CALMIRROR_DETAIL", self.assertExits(cm.check_config, 1))
+        self.assertIn("ZERCAL_DETAIL", self.assertExits(cm.check_config, 1))
         cm.DETAIL = "busy"
         cm.DAYS_BACK = None
         self.assertIn("DAYS", self.assertExits(cm.check_config, 1))
@@ -165,17 +165,17 @@ class PureFunctionsTest(Base):
         self.assertExits(cm.check_config, 1)
         cm.DAYS_BACK = 30
         cm.ALARMS = "soon"
-        self.assertIn("CALMIRROR_ALARMS", self.assertExits(cm.check_config, 1))
+        self.assertIn("ZERCAL_ALARMS", self.assertExits(cm.check_config, 1))
         cm.ALARMS = "source"
         cm.check_config()  # значения по умолчанию проходят
 
     def test_env_int(self):
-        self.addCleanup(os.environ.pop, "CALMIRROR_NOPE", None)
-        self.assertEqual(cm.env_int("CALMIRROR_NOPE", 7), 7)
-        os.environ["CALMIRROR_NOPE"] = " 12 "
-        self.assertEqual(cm.env_int("CALMIRROR_NOPE", 7), 12)
-        os.environ["CALMIRROR_NOPE"] = "abc"
-        self.assertIsNone(cm.env_int("CALMIRROR_NOPE", 7))  # мусор не превращается молча в значение по умолчанию
+        self.addCleanup(os.environ.pop, "ZERCAL_NOPE", None)
+        self.assertEqual(cm.env_int("ZERCAL_NOPE", 7), 7)
+        os.environ["ZERCAL_NOPE"] = " 12 "
+        self.assertEqual(cm.env_int("ZERCAL_NOPE", 7), 12)
+        os.environ["ZERCAL_NOPE"] = "abc"
+        self.assertIsNone(cm.env_int("ZERCAL_NOPE", 7))  # мусор не превращается молча в значение по умолчанию
 
     def test_pick_source(self):
         work = EK.EKCalendar("Календарь", EXCHANGE)
@@ -184,7 +184,7 @@ class PureFunctionsTest(Base):
         self.assertIs(cm.pick_source([work, personal, target]), work)  # одноимённый личный не мешает
         message = self.assertExits(lambda: cm.pick_source([personal, target]), 0)  # Exchange скрыт: пропуск
         self.assertTrue(message.startswith("пропуск"))
-        self.assertIn("CALMIRROR_SRC_ACCOUNT", message)
+        self.assertIn("ZERCAL_SRC_ACCOUNT", message)
         self.assertIn("iCloud", message)
         second = EK.EKCalendar("Календарь", EK.EKSource("Exchange 2", 1))
         self.assertExits(lambda: cm.pick_source([work, second]), 1)  # два Exchange — нужен аккаунт
@@ -377,7 +377,7 @@ class MirrorRunTest(Base):
         (a,) = self.titled("Встреча A")
         self.assertIsNone(a.location())
         self.assertIsNone(a.alarms())
-        self.assertTrue(a.notes().startswith(TEAMS + "\n\n⟦calmirror⟧"))
+        self.assertTrue(a.notes().startswith(TEAMS + "\n\n⟦zercal⟧"))
         self.assertEqual(a.URL().absoluteString(), TEAMS)
         cm.DETAIL = "busy"
         self.run_main(self.store)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-CalMirror — одностороннее зеркало календаря на macOS.
+Zercal — одностороннее зеркало календаря на macOS.
 
 Копирует события из исходного календаря (например, корпоративный Exchange,
 доступный только через VPN) в целевой календарь iCloud, который затем
@@ -35,44 +35,44 @@ def env_int(name, default):
 
 
 # Имя исходного календаря — ровно как он подписан в приложении «Календарь».
-SRC_CALENDAR = os.environ.get("CALMIRROR_SRC", "Календарь")
+SRC_CALENDAR = os.environ.get("ZERCAL_SRC", "Календарь")
 
 # Аккаунт исходного календаря. Пусто — любой аккаунт типа Exchange. Имя
 # аккаунта (как в «Календаре») задают, если корпоративный календарь не Exchange
 # или аккаунтов Exchange несколько.
-SRC_ACCOUNT = os.environ.get("CALMIRROR_SRC_ACCOUNT", "").strip()
+SRC_ACCOUNT = os.environ.get("ZERCAL_SRC_ACCOUNT", "").strip()
 
 # Имя целевого календаря. Должен быть создан вручную в аккаунте iCloud.
-DST_CALENDAR = os.environ.get("CALMIRROR_DST", "Calendar_Name")
+DST_CALENDAR = os.environ.get("ZERCAL_DST", "Calendar_Name")
 
 # Аккаунт целевого календаря: только из него события уедут на телефон.
-DST_ACCOUNT = os.environ.get("CALMIRROR_DST_ACCOUNT", "").strip() or "iCloud"
+DST_ACCOUNT = os.environ.get("ZERCAL_DST_ACCOUNT", "").strip() or "iCloud"
 
 # Окно синхронизации в днях.
-DAYS_BACK = env_int("CALMIRROR_DAYS_BACK", 30)
-DAYS_AHEAD = env_int("CALMIRROR_DAYS_AHEAD", 30)
+DAYS_BACK = env_int("ZERCAL_DAYS_BACK", 30)
+DAYS_AHEAD = env_int("ZERCAL_DAYS_AHEAD", 30)
 
 # Что копировать: "full" — всё (описание, место, участники, ссылка),
 # "light" — только название, время и ссылка, "busy" — только блоки занятости.
-DETAIL = os.environ.get("CALMIRROR_DETAIL", "full").strip().lower()
+DETAIL = os.environ.get("ZERCAL_DETAIL", "full").strip().lower()
 DETAIL_MODES = ("full", "light", "busy")
 
 # Напоминания у копий: "source" — как у исходного события, "off" — без
 # напоминаний, число — одно напоминание за столько минут до начала.
-ALARMS = os.environ.get("CALMIRROR_ALARMS", "source").strip().lower()
+ALARMS = os.environ.get("ZERCAL_ALARMS", "source").strip().lower()
 
 # Не копировать встречи, которые пользователь отклонил.
-SKIP_DECLINED = os.environ.get("CALMIRROR_SKIP_DECLINED", "1") == "1"
+SKIP_DECLINED = os.environ.get("ZERCAL_SKIP_DECLINED", "1") == "1"
 
 # Не удалять копии, если источник вернул ноль событий (защита от обрыва VPN).
-GUARD_EMPTY_SOURCE = os.environ.get("CALMIRROR_GUARD_EMPTY", "1") == "1"
+GUARD_EMPTY_SOURCE = os.environ.get("ZERCAL_GUARD_EMPTY", "1") == "1"
 
 # Копии ищем дальше в будущее, чем окно источника: легитимных копий за окном
 # не бывает, а утащенная на телефоне вперёд копия так исправится сразу.
 # (EventKit ограничивает одну выборку четырьмя годами.)
 DST_LOOKAHEAD_DAYS = 3 * 365
 
-MARKER = "⟦calmirror⟧"
+MARKER = "⟦zercal⟧"
 MARKER_RE = re.compile(re.escape(MARKER) + r"\s+([0-9a-f]{16})\s+([0-9a-f]{16})")
 
 # Ссылка на подключение: Outlook кладёт её в текст приглашения, а не в поле URL.
@@ -125,14 +125,14 @@ def check_config():
     """Опечатка в настройках должна останавливать скрипт, а не молча менять режим."""
     if DETAIL not in DETAIL_MODES:
         die(
-            "CALMIRROR_DETAIL=«%s» не поддерживается; допустимо: %s"
+            "ZERCAL_DETAIL=«%s» не поддерживается; допустимо: %s"
             % (DETAIL, ", ".join(DETAIL_MODES))
         )
     if DAYS_BACK is None or DAYS_AHEAD is None or DAYS_BACK < 0 or DAYS_AHEAD < 0:
-        die("CALMIRROR_DAYS_BACK и CALMIRROR_DAYS_AHEAD — целые числа не меньше нуля")
+        die("ZERCAL_DAYS_BACK и ZERCAL_DAYS_AHEAD — целые числа не меньше нуля")
     if ALARMS not in ("source", "off") and not ALARMS.isdigit():
         die(
-            "CALMIRROR_ALARMS=«%s» не поддерживается; допустимо: source, off "
+            "ZERCAL_ALARMS=«%s» не поддерживается; допустимо: source, off "
             "или число минут до начала" % ALARMS
         )
     if SRC_CALENDAR.strip() == DST_CALENDAR.strip():
@@ -218,7 +218,7 @@ def pick_source(calendars):
         if named:
             hint = (
                 " Календарь с таким именем есть в других аккаунтах (%s) — если "
-                "корпоративный календарь не Exchange, укажите CALMIRROR_SRC_ACCOUNT."
+                "корпоративный календарь не Exchange, укажите ZERCAL_SRC_ACCOUNT."
                 % ", ".join(sorted(set(account_of(c) or "?" for c in named)))
             )
         skip(
@@ -229,7 +229,7 @@ def pick_source(calendars):
     if len(found) > 1:
         die(
             "календарей «%s» %s несколько — переименуйте лишние или укажите "
-            "аккаунт точнее через CALMIRROR_SRC_ACCOUNT" % (SRC_CALENDAR, where)
+            "аккаунт точнее через ZERCAL_SRC_ACCOUNT" % (SRC_CALENDAR, where)
         )
     return found[0]
 
@@ -242,7 +242,7 @@ def pick_destination(calendars):
         if named:
             die(
                 "целевой календарь «%s» найден, но не в аккаунте «%s», а в: %s. "
-                "Создайте его в iCloud (или укажите аккаунт через CALMIRROR_DST_ACCOUNT)"
+                "Создайте его в iCloud (или укажите аккаунт через ZERCAL_DST_ACCOUNT)"
                 % (
                     DST_CALENDAR,
                     DST_ACCOUNT,
@@ -462,7 +462,8 @@ def main():
     if not request_access(store):
         die(
             "нет доступа к календарям. Разрешите его в «Системные настройки → "
-            "Конфиденциальность и безопасность → Календари» для CalMirror."
+            "Конфиденциальность и безопасность → Календари» для этого приложения "
+            "(в списке оно называется так же, как файл .app в Finder)."
         )
 
     calendars = list(store.calendarsForEntityType_(EK_ENTITY_EVENT) or [])

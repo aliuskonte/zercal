@@ -1,49 +1,49 @@
 #!/bin/bash
-# CalMirror — установка зеркала календаря Exchange -> iCloud на macOS.
+# Zercal — установка зеркала календаря Exchange -> iCloud на macOS.
 # Запуск:  bash install.sh
-# Повторный запуск с другими CALMIRROR_* просто обновляет настройки (сеть не нужна).
+# Повторный запуск с другими ZERCAL_* просто обновляет настройки (сеть не нужна).
 set -euo pipefail
 
 trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 fail() { echo "ОШИБКА: $*" >&2; exit 1; }
 
-SRC_CALENDAR="${CALMIRROR_SRC:-Календарь}"
-SRC_ACCOUNT="${CALMIRROR_SRC_ACCOUNT:-}"
-DST_CALENDAR="${CALMIRROR_DST:-Calendar_Name}"
-DST_ACCOUNT="${CALMIRROR_DST_ACCOUNT:-iCloud}"
-DAYS_BACK="$(trim "${CALMIRROR_DAYS_BACK:-30}")"
-DAYS_AHEAD="$(trim "${CALMIRROR_DAYS_AHEAD:-30}")"
-DETAIL="$(lower "$(trim "${CALMIRROR_DETAIL:-full}")")"
-ALARMS="$(lower "$(trim "${CALMIRROR_ALARMS:-source}")")"
-SKIP_DECLINED="${CALMIRROR_SKIP_DECLINED:-1}"
-GUARD_EMPTY="${CALMIRROR_GUARD_EMPTY:-1}"
-INTERVAL="$(trim "${CALMIRROR_INTERVAL:-900}")"
-REBUILD_APP="${CALMIRROR_REBUILD:-0}"
+SRC_CALENDAR="${ZERCAL_SRC:-Календарь}"
+SRC_ACCOUNT="${ZERCAL_SRC_ACCOUNT:-}"
+DST_CALENDAR="${ZERCAL_DST:-Calendar_Name}"
+DST_ACCOUNT="${ZERCAL_DST_ACCOUNT:-iCloud}"
+DAYS_BACK="$(trim "${ZERCAL_DAYS_BACK:-30}")"
+DAYS_AHEAD="$(trim "${ZERCAL_DAYS_AHEAD:-30}")"
+DETAIL="$(lower "$(trim "${ZERCAL_DETAIL:-full}")")"
+ALARMS="$(lower "$(trim "${ZERCAL_ALARMS:-source}")")"
+SKIP_DECLINED="${ZERCAL_SKIP_DECLINED:-1}"
+GUARD_EMPTY="${ZERCAL_GUARD_EMPTY:-1}"
+INTERVAL="$(trim "${ZERCAL_INTERVAL:-900}")"
+REBUILD_APP="${ZERCAL_REBUILD:-0}"
 
 # Проверяем настройки здесь, чтобы опечатка была видна сразу в терминале,
 # а не через 15 минут в логе.
 case "$DETAIL" in
   full|light|busy) ;;
-  *) fail "CALMIRROR_DETAIL=«${DETAIL}» не поддерживается; допустимо: full, light, busy" ;;
+  *) fail "ZERCAL_DETAIL=«${DETAIL}» не поддерживается; допустимо: full, light, busy" ;;
 esac
 [[ "$DAYS_BACK" =~ ^[0-9]+$ && "$DAYS_AHEAD" =~ ^[0-9]+$ ]] \
-  || fail "CALMIRROR_DAYS_BACK и CALMIRROR_DAYS_AHEAD — целые числа не меньше нуля"
+  || fail "ZERCAL_DAYS_BACK и ZERCAL_DAYS_AHEAD — целые числа не меньше нуля"
 [[ "$INTERVAL" =~ ^[0-9]+$ && "$INTERVAL" -ge 60 ]] \
-  || fail "CALMIRROR_INTERVAL — целое число секунд, не меньше 60"
+  || fail "ZERCAL_INTERVAL — целое число секунд, не меньше 60"
 [[ "$ALARMS" == source || "$ALARMS" == off || "$ALARMS" =~ ^[0-9]+$ ]] \
-  || fail "CALMIRROR_ALARMS=«${ALARMS}» не поддерживается; допустимо: source, off или число минут"
+  || fail "ZERCAL_ALARMS=«${ALARMS}» не поддерживается; допустимо: source, off или число минут"
 [ "$SRC_CALENDAR" != "$DST_CALENDAR" ] \
   || fail "исходный и целевой календари названы одинаково («${SRC_CALENDAR}»)"
 
-APPSUP="$HOME/Library/Application Support/CalMirror"
+APPSUP="$HOME/Library/Application Support/Zercal"
 VENV="$APPSUP/venv"
 PY="$VENV/bin/python3"
 APPDIR="$HOME/Applications"
-APP="$APPDIR/CalMirror.app"
-PLIST="$HOME/Library/LaunchAgents/com.calmirror.sync.plist"
-LOG="$HOME/Library/Logs/CalMirror.log"
-LABEL="com.calmirror.sync"
+APP="$APPDIR/Zercal.app"
+PLIST="$HOME/Library/LaunchAgents/com.zercal.sync.plist"
+LOG="$HOME/Library/Logs/Zercal.log"
+LABEL="com.zercal.sync"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -59,7 +59,7 @@ echo "==> Каталоги"
 mkdir -p "$APPSUP" "$APPDIR" "$HOME/Library/LaunchAgents" "$(dirname "$LOG")"
 
 echo "==> Копирую скрипт"
-cp "$HERE/calmirror.py" "$APPSUP/calmirror.py"
+cp "$HERE/zercal.py" "$APPSUP/zercal.py"
 
 # Окружение пересоздаём, только если его нет или оно сломано (например, после
 # обновления Command Line Tools); PyObjC ставим, только если он не импортируется.
@@ -79,30 +79,30 @@ echo "==> Пишу runner"
 {
   echo '#!/bin/bash'
   echo 'export PYTHONIOENCODING=UTF-8'
-  echo "export CALMIRROR_SRC=$(shq "$SRC_CALENDAR")"
-  echo "export CALMIRROR_SRC_ACCOUNT=$(shq "$SRC_ACCOUNT")"
-  echo "export CALMIRROR_DST=$(shq "$DST_CALENDAR")"
-  echo "export CALMIRROR_DST_ACCOUNT=$(shq "$DST_ACCOUNT")"
-  echo "export CALMIRROR_DAYS_BACK=$(shq "$DAYS_BACK")"
-  echo "export CALMIRROR_DAYS_AHEAD=$(shq "$DAYS_AHEAD")"
-  echo "export CALMIRROR_DETAIL=$(shq "$DETAIL")"
-  echo "export CALMIRROR_ALARMS=$(shq "$ALARMS")"
-  echo "export CALMIRROR_SKIP_DECLINED=$(shq "$SKIP_DECLINED")"
-  echo "export CALMIRROR_GUARD_EMPTY=$(shq "$GUARD_EMPTY")"
+  echo "export ZERCAL_SRC=$(shq "$SRC_CALENDAR")"
+  echo "export ZERCAL_SRC_ACCOUNT=$(shq "$SRC_ACCOUNT")"
+  echo "export ZERCAL_DST=$(shq "$DST_CALENDAR")"
+  echo "export ZERCAL_DST_ACCOUNT=$(shq "$DST_ACCOUNT")"
+  echo "export ZERCAL_DAYS_BACK=$(shq "$DAYS_BACK")"
+  echo "export ZERCAL_DAYS_AHEAD=$(shq "$DAYS_AHEAD")"
+  echo "export ZERCAL_DETAIL=$(shq "$DETAIL")"
+  echo "export ZERCAL_ALARMS=$(shq "$ALARMS")"
+  echo "export ZERCAL_SKIP_DECLINED=$(shq "$SKIP_DECLINED")"
+  echo "export ZERCAL_GUARD_EMPTY=$(shq "$GUARD_EMPTY")"
   echo "LOG=$(shq "$LOG")"
   echo '# простая ротация: обрезаем лог больше 2 МБ'
   echo 'if [ -f "$LOG" ] && [ "$(stat -f%z "$LOG")" -gt 2097152 ]; then'
   echo '  tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"'
   echo 'fi'
-  echo "exec $(shq "$PY") $(shq "$APPSUP/calmirror.py") >> \"\$LOG\" 2>&1"
+  echo "exec $(shq "$PY") $(shq "$APPSUP/zercal.py") >> \"\$LOG\" 2>&1"
 } > "$APPSUP/run.sh"
 chmod +x "$APPSUP/run.sh"
 
 if [ "$REBUILD_APP" = "1" ] || [ ! -d "$APP" ]; then
-  echo "==> Собираю CalMirror.app"
+  echo "==> Собираю Zercal.app"
   rm -rf "$APP"
   TMPDIR_SCPT="$(mktemp -d)"
-  TMPSCPT="$TMPDIR_SCPT/CalMirror.applescript"
+  TMPSCPT="$TMPDIR_SCPT/Zercal.applescript"
   cat > "$TMPSCPT" <<EOF
 on run
 	try
@@ -119,16 +119,16 @@ EOF
 
   PLB=/usr/libexec/PlistBuddy
   INFO="$APP/Contents/Info.plist"
-  $PLB -c "Add :CFBundleIdentifier string com.calmirror.app" "$INFO" 2>/dev/null || \
-    $PLB -c "Set :CFBundleIdentifier com.calmirror.app" "$INFO"
-  $PLB -c "Add :CFBundleName string CalMirror" "$INFO" 2>/dev/null || true
+  $PLB -c "Add :CFBundleIdentifier string com.zercal.app" "$INFO" 2>/dev/null || \
+    $PLB -c "Set :CFBundleIdentifier com.zercal.app" "$INFO"
+  $PLB -c "Add :CFBundleName string Zercal" "$INFO" 2>/dev/null || true
   $PLB -c "Add :LSUIElement bool true" "$INFO" 2>/dev/null || true
   $PLB -c "Add :NSCalendarsUsageDescription string Синхронизация рабочего календаря в iCloud" "$INFO" 2>/dev/null || true
   $PLB -c "Add :NSCalendarsFullAccessUsageDescription string Синхронизация рабочего календаря в iCloud" "$INFO" 2>/dev/null || true
   /usr/bin/codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 else
-  echo "==> CalMirror.app уже собран — не трогаю (иначе слетит разрешение на календари)."
-  echo "    Пересобрать принудительно: CALMIRROR_REBUILD=1 bash install.sh"
+  echo "==> Zercal.app уже собран — не трогаю (иначе слетит разрешение на календари)."
+  echo "    Пересобрать принудительно: ZERCAL_REBUILD=1 bash install.sh"
 fi
 
 echo "==> LaunchAgent, интервал ${INTERVAL} c"
