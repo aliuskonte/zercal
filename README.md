@@ -1,142 +1,148 @@
-# Zercal — рабочий календарь из Exchange на Samsung
+# Zercal — Mirror Your Exchange Work Calendar to Android / Samsung via macOS & iCloud
 
-Схема: **Exchange (только по VPN) → скрипт на маке → календарь iCloud «Calendar_Name» → Sync for iCloud → Samsung Calendar.**
+Flow: **Exchange (VPN-only) → Zercal on macOS → iCloud calendar `Calendar_Name` → CalDAV client (Sync for iCloud / DAVx⁵) → Samsung / Android Calendar.**
 
-Синхронизация односторонняя. Приглашения принимаются по-прежнему с мака.
+Sync is strictly one-way (`source → destination`). Meeting invitations are still accepted on your Mac as usual.
 
 ---
 
-## Что понадобится
+## Requirements
 
-- Мак, на котором в приложении «Календарь» подключены корпоративный аккаунт Exchange и iCloud.
-- Command Line Tools от Apple (дают Python). Если не установлены: `xcode-select --install`.
-- Интернет при первой установке — скачиваются библиотеки PyObjC. Дальше сеть нужна только самому Exchange.
+- A Mac with both your corporate **Exchange** account and your **iCloud** account signed in to Apple **Calendar**.
+- Apple Command Line Tools (provides Python 3). If not installed yet: `xcode-select --install`.
+- Internet access during the first installation to download `PyObjC` (and `rumps` for the optional menu bar app). After installation, network access is only needed for Exchange/iCloud syncing itself.
 
-## Шаг 1. Создать целевой календарь в iCloud
+## Step 1. Create the Destination Calendar in iCloud
 
-В приложении «Календарь» на маке: **Файл → Новый календарь → iCloud**, назвать ровно **`Calendar_Name`**.
+In the **Calendar** app on your Mac: **File → New Calendar → iCloud**, and name it **`Calendar_Name`** (or any other name you prefer — pass it via `ZERCAL_DST`).
 
-Важно: именно в разделе iCloud, а не «На моём Mac» и не в Exchange — иначе он не уедет на телефон. Скрипт это проверяет: если календарь «Calendar_Name» найдётся в другом аккаунте, он остановится и напишет, в каком.
+Important: create the calendar specifically under **iCloud**, not under *On My Mac* and not under *Exchange* — otherwise it will not sync to your phone. Zercal checks this and stops with a clear message if the destination calendar is found in another account.
 
-## Шаг 2. Уточнить имя исходного календаря
+## Step 2. Check the Source Calendar Name
 
-Посмотрите, как подписан корпоративный календарь в разделе Exchange. По умолчанию скрипт ищет календарь с именем **`Календарь`** и берёт его **только из аккаунта Exchange** — одноимённый личный календарь (например, в iCloud) в зеркало не попадёт, даже когда Exchange временно не виден.
+Check how your corporate calendar is named under the **Exchange** section in Apple Calendar. By default, Zercal looks for **`Календарь`** (the default calendar name in Russian macOS/Exchange locales; on English systems it is typically **`Calendar`**) and selects it **only from an Exchange account** — a personal calendar with the same name (for example, in iCloud) will never leak into the mirror, even when Exchange is temporarily hidden without VPN.
 
-Если корпоративный календарь называется иначе — задайте имя при установке (см. ниже). Если он лежит не в Exchange или аккаунтов Exchange несколько — укажите ещё и аккаунт: `ZERCAL_SRC_ACCOUNT="Имя аккаунта, как в «Календаре»"`.
+If your corporate calendar is named differently, set `ZERCAL_SRC` during installation (see below). If it is not in an Exchange account or you have multiple Exchange accounts, also specify the account name: `ZERCAL_SRC_ACCOUNT="Account Name as shown in Calendar"`.
 
-## Шаг 3. Установка
+## Step 3. Install
 
-Распакуйте папку куда угодно (например, в `~/Downloads/Zercal`) и выполните в Терминале:
+Clone or unpack the repository anywhere (for example, `~/Downloads/Zercal`) and run in Terminal:
 
 ```bash
 cd ~/Downloads/Zercal
 bash install.sh
 ```
 
-Если исходный календарь называется не «Календарь»:
+With custom source and destination calendar names (for example, `Calendar` on an English Mac):
 
 ```bash
-ZERCAL_SRC="Точное имя календаря" bash install.sh
+ZERCAL_SRC="Calendar" ZERCAL_DST="Calendar_Name" bash install.sh
 ```
 
-Установщик:
+What the installer does:
 
-- проверяет настройки и останавливается с подсказкой, если в них опечатка;
-- создаёт окружение Python с PyObjC в `~/Library/Application Support/Zercal` (при повторных запусках — не трогает, сеть не нужна);
-- собирает `~/Applications/Zercal.app` — обёртку, которой macOS выдаёт доступ к календарям;
-- ставит автозапуск каждые 15 минут;
-- сразу делает первый прогон и показывает его результат из лога.
+- validates all configuration options upfront and exits with a helpful hint on typos;
+- creates an isolated Python virtual environment with `PyObjC` in `~/Library/Application Support/Zercal` (subsequent runs reuse it offline);
+- builds `~/Applications/Zercal.app` — an AppleScript app wrapper to which macOS grants Calendar access;
+- registers a `launchd` agent (`com.zercal.sync`) scheduled every 15 minutes;
+- immediately runs the first sync and prints its result from the log.
 
-При первом запуске macOS спросит доступ к календарям — нажмите **Разрешить**. Если случайно отказали: **Системные настройки → Конфиденциальность и безопасность → Календари** → приложение в списке (называется так же, как файл `.app` в Finder).
+On the first run, macOS will ask for permission to access your calendars — click **Allow**. If you accidentally declined, grant access in **System Settings → Privacy & Security → Calendars** → enable **Zercal** (listed under the `.app` bundle name).
 
-## Шаг 3.1. Значок в строке меню (необязательно)
+## Step 3.1. Menu Bar App (Optional)
 
-Отдельная надстройка поверх установки из шага 3 — значок календаря в строке меню macOS с текущим статусом и ручным управлением:
+An optional macOS menu bar add-on built on top of Step 3 showing a calendar icon with the latest sync status and manual controls:
 
 ```bash
 bash install_menubar.sh
 ```
 
-Показывает время и результат последней синхронизации, умеет:
+It displays the timestamp and summary of the latest sync and provides:
 
-- **Синхронизировать** — запустить прогон сразу, не дожидаясь расписания;
-- **Изменить интервал…** — поменять период автозапуска без переустановки;
-- **Автозапуск** — включить/выключить обычное расписание (при выключенном автозапуске синхронизация запускается только вручную кнопкой выше);
-- **Логи** — открыть файл лога.
+- **Sync now** (`Синхронизировать`) — trigger an immediate sync without waiting for the schedule;
+- **Change interval…** (`Изменить интервал…`) — change the sync interval without reinstalling;
+- **Autostart** (`Автозапуск`) — toggle scheduled background sync on/off (when off, sync only runs manually);
+- **Logs** (`Логи`) — open the sync log file.
 
-Значка на закрытие ("Выход" в меню) достаточно, чтобы полностью остановить строку меню — специально сделано без автоматического перезапуска. Поднять её обратно можно так же, как в первый раз — двойным кликом по `Zercal.app` в Applications (через Launchpad или Spotlight): один и тот же файл и синхронизирует, и поднимает строку меню, если она не запущена, — отдельного ярлыка для этого нет и не нужно.
+*(Note: menu bar labels and log messages are currently in Russian.)*
 
-## Шаг 4. Ускорить синхронизацию на Samsung
+Clicking **Quit** (`Выход`) in the menu stops the menu bar app cleanly without forcing an automatic restart. To launch it again, open `~/Applications/Zercal.app` from Finder, Launchpad, or Spotlight.
 
-В приложении **Sync for iCloud** откройте свой iCloud-аккаунт → **Интервал синхронизации календарей** → поставьте **60 минут** (сейчас 240, из-за чего встреча приедет на телефон с задержкой до четырёх часов).
+## Step 4. Speed Up Sync on Samsung / Android
 
-Затем в **Календарь → Управление календарями** включите появившийся календарь **Calendar_Name**.
+In **Sync for iCloud** (or another CalDAV client such as **DAVx⁵**), open your iCloud account → **Calendar sync interval** → set it to **60 minutes** (the default in Sync for iCloud is 240 minutes, which can delay new or updated meetings by up to 4 hours).
 
-Первое появление календаря на телефоне может занять один цикл синхронизации — можно ускорить, потянув вниз в Sync for iCloud.
+Then in **Samsung Calendar → Manage calendars**, enable the **`Calendar_Name`** calendar.
+
+The new calendar may take one sync cycle to appear on the phone — you can speed this up by pulling down to refresh in Sync for iCloud.
 
 ---
 
-## Проверка и обслуживание
+## Verification & Maintenance
 
-Лог: `~/Library/Logs/Zercal.log`
+Log file: `~/Library/Logs/Zercal.log`
 
 ```bash
 tail -f ~/Library/Logs/Zercal.log
 ```
 
-Запустить синхронизацию вручную:
+Trigger a sync manually:
 
 ```bash
 launchctl kickstart -k gui/$UID/com.zercal.sync
 ```
 
-Удалить всё:
+Uninstall everything:
 
 ```bash
 bash uninstall.sh
 ```
 
-Проверить логику скрипта без Exchange и без доступа к календарям (системные модули календаря подменяются заглушками из `tests/stubs`, поэтому достаточно обычного `python3`):
+Run offline unit tests without Exchange or macOS Calendar permissions (system EventKit/Foundation frameworks are stubbed via `tests/stubs`, so standard `python3` is all you need):
 
 ```bash
 python3 -m unittest
 ```
 
-## Настройки
+## Configuration
 
-Задаются переменными окружения при запуске `install.sh`:
+Passed as environment variables when running `install.sh`:
 
-| Переменная | По умолчанию | Что делает |
+| Variable | Default | Description |
 |---|---|---|
-| `ZERCAL_SRC` | `Календарь` | имя исходного календаря |
-| `ZERCAL_SRC_ACCOUNT` | (пусто) | аккаунт исходного календаря; пусто — любой аккаунт Exchange |
-| `ZERCAL_DST` | `Calendar_Name` | имя целевого календаря |
-| `ZERCAL_DST_ACCOUNT` | `iCloud` | аккаунт целевого календаря |
-| `ZERCAL_DAYS_BACK` | `30` | сколько дней истории копировать |
-| `ZERCAL_DAYS_AHEAD` | `30` | на сколько дней вперёд |
-| `ZERCAL_DETAIL` | `full` | `full` — всё; `light` — только тема, время и ссылка на подключение; `busy` — только блоки «Занято» |
-| `ZERCAL_ALARMS` | `source` | напоминания у копий: `source` — как в Exchange, `off` — без напоминаний, число — одно напоминание за столько минут до начала |
-| `ZERCAL_SKIP_DECLINED` | `1` | не копировать встречи, которые вы отклонили |
-| `ZERCAL_GUARD_EMPTY` | `1` | не удалять копии, если источник вернул ноль событий |
-| `ZERCAL_INTERVAL` | `900` | период запуска в секундах |
-| `ZERCAL_REBUILD` | `0` | пересобрать Zercal.app (сбросит выданное разрешение на календари) |
+| `ZERCAL_SRC` | `Календарь` | Source calendar name (pass `Calendar` on English macOS/Exchange setups) |
+| `ZERCAL_SRC_ACCOUNT` | *(empty)* | Source calendar account name; empty matches any Exchange account |
+| `ZERCAL_DST` | `Calendar_Name` | Destination calendar name |
+| `ZERCAL_DST_ACCOUNT` | `iCloud` | Destination calendar account name |
+| `ZERCAL_DAYS_BACK` | `30` | Number of past days to mirror |
+| `ZERCAL_DAYS_AHEAD` | `30` | Number of future days to mirror |
+| `ZERCAL_DETAIL` | `full` | `full` — everything (description, location, attendees, link); `light` — title, time, and meeting link only; `busy` — `"Занято"` (Busy) blocks only |
+| `ZERCAL_ALARMS` | `source` | Reminders on mirrored events: `source` — copy from Exchange, `off` — no reminders, or an integer — single reminder N minutes before start |
+| `ZERCAL_SKIP_DECLINED` | `1` | Skip meetings you have declined |
+| `ZERCAL_GUARD_EMPTY` | `1` | Do not delete mirrored events if the source returns zero events |
+| `ZERCAL_INTERVAL` | `900` | Sync interval in seconds |
+| `ZERCAL_REBUILD` | `0` | Force rebuild `Zercal.app` (resets granted macOS Calendar permissions) |
 
-Чтобы поменять настройки, просто запустите `install.sh` заново с новыми значениями — приложение при этом не пересобирается, поэтому разрешение на календари сохраняется. Неверное значение (например, опечатка в `ZERCAL_DETAIL`) останавливает установку с подсказкой — молча включить не тот режим нельзя.
+To change settings later, simply re-run `install.sh` with the updated environment variables — `Zercal.app` is not rebuilt, so macOS Calendar permissions stay intact. Invalid values (such as a typo in `ZERCAL_DETAIL`) abort installation immediately with an explanation.
 
 ---
 
-## Что нужно знать
+## Good to Know
 
-- **Мак должен быть включён и в корп-VPN.** Без VPN Exchange-календарь пустой или вовсе не виден. На этот случай две защиты: если календарь не найден или источник вернул ноль событий при наличии копий — скрипт пишет в лог «пропуск» и ничего не удаляет.
-- **Правки на телефоне обратно не уедут.** Календарь «Calendar_Name» — зеркало. Если изменить там тему, место или время, скрипт заметит расхождение и вернёт значения из Exchange на следующем прогоне.
-- **Не создавайте события вручную в календаре «Calendar_Name».** Всё без служебной метки скрипт считает мусором и удаляет.
-- **Служебная метка.** В конце описания каждой копии стоит строка вида `⟦zercal⟧ …` — по ней скрипт узнаёт свои события. На телефоне она видна, удалять её не нужно.
-- **Напоминания копируются из Exchange** (обычно «за 15 минут»), так что телефон напомнит о встрече и без мака рядом. Отключить или заменить одним общим — `ZERCAL_ALARMS`.
-- **Ссылка на подключение** (Teams и подобные) берётся из текста приглашения; в режиме `light` она кладётся в описание копии — с телефона можно нажать и подключиться.
-- **Повторяющиеся встречи** разворачиваются в отдельные события внутри окна ±30 дней. Это нормально и на телефоне выглядит правильно. Перенос встречи (в том числе одного повторения) выглядит на телефоне как правка того же события.
-- **Отменённые встречи** не копируются, а их копии удаляются автоматически. **Отклонённые вами** — тоже (отключается `ZERCAL_SKIP_DECLINED=0`).
-- **История.** Копии встреч старше окна (30 дней назад) не удаляются и остаются в «Calendar_Name»; если они мешают — удалите вручную.
-- **Не переименовывайте календари после настройки.** Привязка идёт по имени: переименуете «Calendar_Name» — все скопированные события останутся сиротами, и зеркало начнётся с нуля.
-- **Не переименовывайте `Zercal.app` после установки.** На практике переименование (даже просто в Finder, без пересборки) делает разрешение на доступ к календарям нестабильным — часть прогонов начинает падать с «нет доступа», хотя в Системных настройках доступ выглядит выданным, и откат имени обратно не всегда сразу лечит. Если переименование всё же нужно — после него обязательно один раз запустить приложение двойным кликом (через Finder/Launchpad, не напрямую в Терминале) и проверить лог; если ошибка осталась, сбросить разрешение (`tccutil reset Calendar com.zercal.app`) и снова запустить двойным кликом.
-- **После обновления macOS или Command Line Tools** в логе могут появиться ошибки про Python — запустите `install.sh` ещё раз, он пересоздаст окружение (разрешение на календари при этом сохраняется).
-- **Приватность.** При режиме `full` темы встреч, описания и списки участников попадают в iCloud и на телефон. Если в компании это запрещено политикой ИБ — переустановите с `ZERCAL_DETAIL=busy` или `light`.
+- **Your Mac must be awake and connected to corporate VPN.** Without VPN, the Exchange calendar is empty or hidden. Two safeguards protect your mirror: if the source calendar is unavailable or returns zero events while mirrored copies exist, Zercal logs a skip and deletes nothing.
+- **Edits made on the phone do not sync back.** `Calendar_Name` is a read-only mirror. If you edit an event's title, location, or time on your phone, Zercal detects the drift and restores the Exchange values on the next run.
+- **Do not create manual events in `Calendar_Name`.** Any event without Zercal's service marker is treated as an orphan and removed.
+- **Service marker.** Each mirrored event ends with a line like `⟦zercal⟧ <key> <hash>` in its notes — Zercal uses it to match and update its own copies. Do not delete it.
+- **Reminders are copied from Exchange** by default (usually 15 minutes before start), so your phone notifies you even when your Mac is not nearby. Disable them or set a fixed offset via `ZERCAL_ALARMS`.
+- **Meeting links** (Microsoft Teams, Zoom, Google Meet, Webex, etc.) are extracted from the event URL, location, or invitation body. In `light` mode, the link is also placed in the notes field so you can tap and join directly from Android calendars (which often hide the URL field).
+- **Recurring meetings** are expanded into individual events inside the `-30 / +30` day window. Rescheduled meetings (including a single moved occurrence) are updated in place on your phone rather than deleted and recreated.
+- **Cancelled meetings** are not copied, and their existing copies are removed automatically. **Declined meetings** are skipped the same way (disable with `ZERCAL_SKIP_DECLINED=0`).
+- **Past history.** Mirrored copies older than the lookback window (`ZERCAL_DAYS_BACK`, default 30 days) are not automatically deleted from `Calendar_Name`; remove them manually if you don't want to keep them.
+- **Do not rename calendars after setup.** Calendars are matched by name: renaming `Calendar_Name` leaves previously copied events orphaned and starts a fresh mirror.
+- **Do not rename `Zercal.app` after installation.** Renaming the `.app` bundle (even in Finder without rebuilding) can make macOS TCC Calendar permissions unreliable — runs may fail with "no access" even when Full Access appears enabled in System Settings. If you do rename it, open `Zercal.app` once via Finder/Launchpad (or `open -W ~/Applications/Zercal.app`, not by invoking the binary directly from Terminal) and check the log; if errors persist, reset the permission with `tccutil reset Calendar com.zercal.app` and open the app again.
+- **After macOS or Command Line Tools updates**, if Python errors appear in the log, re-run `bash install.sh` — it recreates the virtual environment while preserving Calendar permissions.
+- **Privacy.** In `full` mode, meeting titles, descriptions, and attendee lists are synced to iCloud and your phone. If your organization's security policy prohibits this, reinstall with `ZERCAL_DETAIL=light` or `ZERCAL_DETAIL=busy`.
+
+## License
+
+[MIT](LICENSE)
