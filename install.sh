@@ -1,7 +1,4 @@
 #!/bin/bash
-# Zercal — установка зеркала календаря Exchange -> iCloud на macOS.
-# Запуск:  bash install.sh
-# Повторный запуск с другими ZERCAL_* просто обновляет настройки (сеть не нужна).
 set -euo pipefail
 
 trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
@@ -21,8 +18,6 @@ GUARD_EMPTY="${ZERCAL_GUARD_EMPTY:-1}"
 INTERVAL="$(trim "${ZERCAL_INTERVAL:-900}")"
 REBUILD_APP="${ZERCAL_REBUILD:-0}"
 
-# Проверяем настройки здесь, чтобы опечатка была видна сразу в терминале,
-# а не через 15 минут в логе.
 case "$DETAIL" in
   full|light|busy) ;;
   *) fail "ZERCAL_DETAIL=«${DETAIL}» не поддерживается; допустимо: full, light, busy" ;;
@@ -47,11 +42,8 @@ LABEL="com.zercal.sync"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Безопасная подстановка значения в одинарные кавычки shell.
 shq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
-# Python на маке даёт пакет Command Line Tools; без него /usr/bin/python3 —
-# заглушка, которая лишь предлагает их установить.
 xcode-select -p >/dev/null 2>&1 \
   || fail "нужны Command Line Tools: выполните  xcode-select --install  и запустите установку снова"
 
@@ -61,8 +53,6 @@ mkdir -p "$APPSUP" "$APPDIR" "$HOME/Library/LaunchAgents" "$(dirname "$LOG")"
 echo "==> Копирую скрипт"
 cp "$HERE/zercal.py" "$APPSUP/zercal.py"
 
-# Окружение пересоздаём, только если его нет или оно сломано (например, после
-# обновления Command Line Tools); PyObjC ставим, только если он не импортируется.
 if ! "$PY" -c 'import sys' >/dev/null 2>&1; then
   echo "==> Создаю окружение Python"
   rm -rf "$VENV"
@@ -90,7 +80,6 @@ echo "==> Пишу runner"
   echo "export ZERCAL_SKIP_DECLINED=$(shq "$SKIP_DECLINED")"
   echo "export ZERCAL_GUARD_EMPTY=$(shq "$GUARD_EMPTY")"
   echo "LOG=$(shq "$LOG")"
-  echo '# простая ротация: обрезаем лог больше 2 МБ'
   echo 'if [ -f "$LOG" ] && [ "$(stat -f%z "$LOG")" -gt 2097152 ]; then'
   echo '  tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"'
   echo 'fi'
@@ -110,7 +99,6 @@ on run
 			do shell script quoted form of "$APPSUP/run.sh"
 		end timeout
 	on error
-		-- ошибки уже записаны в лог; молчим, чтобы не блокировать агент диалогом
 	end try
 end run
 EOF
@@ -179,7 +167,6 @@ echo
 echo "Первый запуск — если macOS спросит доступ к календарям, нажмите «Разрешить»."
 lines_before="$( { wc -l < "$LOG" 2>/dev/null || echo 0; } | tr -d ' ')"
 launchctl kickstart -k "gui/$UID/$LABEL" 2>/dev/null || true
-# Ждём до 30 с, пока в логе не появится результат первого прогона.
 for _ in $(seq 1 30); do
   sleep 1
   lines_now="$( { wc -l < "$LOG" 2>/dev/null || echo 0; } | tr -d ' ')"

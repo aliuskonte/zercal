@@ -1,11 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Проверка логики zercal.py без Exchange и без доступа к календарям.
-
-Настоящие objc/Foundation/EventKit подменяются модулями из tests/stubs,
-поэтому проверки запускаются любым python3 из корня проекта:
-
-    python3 -m unittest
-"""
 import os
 import re
 import sys
@@ -14,26 +6,22 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-# Подмена должна стоять раньше системных путей — и раньше PyObjC, если он установлен.
 sys.path.insert(0, os.path.join(HERE, "stubs"))
 if ROOT not in sys.path:
     sys.path.insert(1, ROOT)
-# Настройки из окружения разработчика не должны влиять на проверку.
 for _name in [k for k in os.environ if k.startswith("ZERCAL_")]:
     del os.environ[_name]
 
-import EventKit as EK  # noqa: E402  (подменный)
-from Foundation import NSDate, NSURL  # noqa: E402  (подменный)
-import zercal as cm  # noqa: E402
+import EventKit as EK
+from Foundation import NSDate, NSURL
+import zercal as cm
 
 NOW = time.time()
 HOUR = 3600
 
 
 def at(hours):
-    """NSDate через столько часов от момента запуска проверок."""
     return NSDate(NOW + hours * HOUR)
-
 
 EXCHANGE = EK.EKSource("Exchange", 1)
 ICLOUD = EK.EKSource("iCloud", 2)
@@ -50,7 +38,6 @@ COUNTERS = ("created", "updated", "skipped", "removed", "declined", "failed")
 
 
 class Base(unittest.TestCase):
-    """Общее: перехват лога, сохранение и восстановление настроек модуля."""
 
     SETTINGS = ("DETAIL", "ALARMS", "SKIP_DECLINED", "SRC_ACCOUNT", "DST_ACCOUNT", "DAYS_BACK", "DAYS_AHEAD")
 
@@ -67,7 +54,6 @@ class Base(unittest.TestCase):
         EK.CURRENT_STORE = None
 
     def run_main(self, store):
-        """Прогон main() на подменном хранилище: счётчики итоговой строки либо код выхода."""
         EK.CURRENT_STORE = store
         del self.logs[:]
         try:
@@ -79,33 +65,30 @@ class Base(unittest.TestCase):
         return dict(zip(COUNTERS, map(int, match.groups())))
 
     def assertExits(self, fn, code):
-        """fn должна завершиться sys.exit(code); возвращает последнюю строку лога."""
         with self.assertRaises(SystemExit) as ctx:
             fn()
         self.assertEqual(ctx.exception.code, code, self.logs[-1:])
         return self.logs[-1] if self.logs else ""
 
-
 class PureFunctionsTest(Base):
-    """Функции без побочных эффектов: метка, ссылка, содержимое копии, ключи, выбор календарей."""
 
     def test_marker_roundtrip(self):
         body = "Тело\nс ⟦zercal⟧ 0123456789abcdef 0123456789abcdef похожим текстом"
         notes = cm.compose_notes(body, "a" * 16, "b" * 16)
-        self.assertEqual(cm.parse_marker(notes), ("a" * 16, "b" * 16))  # берётся последняя метка
+        self.assertEqual(cm.parse_marker(notes), ("a" * 16, "b" * 16))
         self.assertIsNone(cm.parse_marker("без метки"))
         self.assertIsNone(cm.parse_marker(None))
         self.assertEqual(cm.compose_notes("", "a" * 16, "b" * 16), "⟦zercal⟧ %s %s" % ("a" * 16, "b" * 16))
 
     def test_link_extraction(self):
         ev = EK.EKEvent(URL=NSURL("https://example.com/x"), notes="https://teams.microsoft.com/l/zzz")
-        self.assertEqual(cm.find_link(ev), "https://example.com/x")  # поле URL важнее текста
+        self.assertEqual(cm.find_link(ev), "https://example.com/x")
         ev = EK.EKEvent(notes="Подробнее: https://aka.ms/JoinTeamsMeeting. Подключиться: %s." % TEAMS)
-        self.assertEqual(cm.find_link(ev), TEAMS)  # конференц-ссылка важнее первой попавшейся
+        self.assertEqual(cm.find_link(ev), TEAMS)
         ev = EK.EKEvent(location="Zoom: https://zoom.us/j/123?pwd=x", notes="Повестка: https://wiki.local/page")
         self.assertEqual(cm.find_link(ev), "https://zoom.us/j/123?pwd=x")
         ev = EK.EKEvent(notes="Только текст, см. <https://wiki.local/page>")
-        self.assertEqual(cm.find_link(ev), "https://wiki.local/page")  # иначе — первая любая
+        self.assertEqual(cm.find_link(ev), "https://wiki.local/page")
         self.assertEqual(cm.find_link(EK.EKEvent(notes="без ссылок")), "")
 
     def test_payload_modes(self):
@@ -120,7 +103,7 @@ class PureFunctionsTest(Base):
         self.assertTrue(notes.startswith("Текст"))
         self.assertIn("Организатор: Иван", notes)
         self.assertIn("Участники: p@x.ru, Я", notes)
-        cm.DETAIL = "light"  # ссылка и в описании: поле URL на Android не видно
+        cm.DETAIL = "light"
         self.assertEqual(cm.build_payload(ev), ("Встреча", None, "https://zoom.us/j/1", "https://zoom.us/j/1"))
         cm.DETAIL = "busy"
         self.assertEqual(cm.build_payload(ev), ("Занято", None, "", ""))
@@ -133,7 +116,7 @@ class PureFunctionsTest(Base):
             alarms=[EK.EKAlarm(offset=-900.0), EK.EKAlarm(absolute=at(0)), EK.EKAlarm(offset=-900.0)],
         )
         cm.ALARMS = "source"
-        self.assertEqual(cm.alarm_offsets(ev), [-3600, -900])  # абсолютное переводится в смещение, дубли схлопываются
+        self.assertEqual(cm.alarm_offsets(ev), [-3600, -900])
         cm.ALARMS = "off"
         self.assertEqual(cm.alarm_offsets(ev), [])
         cm.ALARMS = "15"
@@ -146,11 +129,11 @@ class PureFunctionsTest(Base):
         self.assertEqual(cm.source_key(plain), cm.short_hash("UID-1"))
         self.assertNotEqual(cm.legacy_key(plain), cm.source_key(plain))
         moved = EK.EKEvent(ext="UID-1", startDate=at(2))
-        self.assertEqual(cm.source_key(moved), cm.source_key(plain))  # перенос ключ не меняет
+        self.assertEqual(cm.source_key(moved), cm.source_key(plain))
         occurrence = EK.EKEvent(ext="UID-R", recurring=True, startDate=at(24), occurrenceDate=at(24))
-        self.assertEqual(cm.source_key(occurrence), cm.legacy_key(occurrence))  # обычное вхождение: как раньше
+        self.assertEqual(cm.source_key(occurrence), cm.legacy_key(occurrence))
         detached = EK.EKEvent(ext="UID-R", recurring=True, detached=True, startDate=at(26), occurrenceDate=at(24))
-        self.assertEqual(cm.source_key(detached), cm.source_key(occurrence))  # перенесённое вхождение
+        self.assertEqual(cm.source_key(detached), cm.source_key(occurrence))
         self.assertNotEqual(cm.source_key(detached), cm.legacy_key(detached))
         no_ext = EK.EKEvent(ext=None, startDate=at(1))
         self.assertEqual(cm.source_key(no_ext), cm.short_hash(no_ext.eventIdentifier()))
@@ -167,7 +150,7 @@ class PureFunctionsTest(Base):
         cm.ALARMS = "soon"
         self.assertIn("ZERCAL_ALARMS", self.assertExits(cm.check_config, 1))
         cm.ALARMS = "source"
-        cm.check_config()  # значения по умолчанию проходят
+        cm.check_config()
 
     def test_env_int(self):
         self.addCleanup(os.environ.pop, "ZERCAL_NOPE", None)
@@ -175,20 +158,20 @@ class PureFunctionsTest(Base):
         os.environ["ZERCAL_NOPE"] = " 12 "
         self.assertEqual(cm.env_int("ZERCAL_NOPE", 7), 12)
         os.environ["ZERCAL_NOPE"] = "abc"
-        self.assertIsNone(cm.env_int("ZERCAL_NOPE", 7))  # мусор не превращается молча в значение по умолчанию
+        self.assertIsNone(cm.env_int("ZERCAL_NOPE", 7))
 
     def test_pick_source(self):
         work = EK.EKCalendar("Календарь", EXCHANGE)
         personal = EK.EKCalendar("Календарь", ICLOUD)
         target = EK.EKCalendar("Calendar_Name", ICLOUD)
-        self.assertIs(cm.pick_source([work, personal, target]), work)  # одноимённый личный не мешает
-        message = self.assertExits(lambda: cm.pick_source([personal, target]), 0)  # Exchange скрыт: пропуск
+        self.assertIs(cm.pick_source([work, personal, target]), work)
+        message = self.assertExits(lambda: cm.pick_source([personal, target]), 0)
         self.assertTrue(message.startswith("пропуск"))
         self.assertIn("ZERCAL_SRC_ACCOUNT", message)
         self.assertIn("iCloud", message)
         second = EK.EKCalendar("Календарь", EK.EKSource("Exchange 2", 1))
-        self.assertExits(lambda: cm.pick_source([work, second]), 1)  # два Exchange — нужен аккаунт
-        cm.SRC_ACCOUNT = "exchange"  # имя аккаунта, без учёта регистра
+        self.assertExits(lambda: cm.pick_source([work, second]), 1)
+        cm.SRC_ACCOUNT = "exchange"
         self.assertIs(cm.pick_source([work, personal]), work)
         cm.SRC_ACCOUNT = "iCloud"
         self.assertIs(cm.pick_source([work, personal]), personal)
@@ -208,28 +191,26 @@ class PureFunctionsTest(Base):
         self.assertIsNone(cm.drifted(dst, src, "A", "X"))
         dst.setTitle_("A (перенесли)")
         self.assertEqual(cm.drifted(dst, src, "A", "X"), "тему")
-        dst.setTitle_("A ")  # пробелы по краям — не правка
+        dst.setTitle_("A ")
         dst.setLocation_(None)
         self.assertEqual(cm.drifted(dst, src, "A", "X"), "место")
         dst.setLocation_("X")
         dst.setStartDate_(at(1.5))
         self.assertEqual(cm.drifted(dst, src, "A", "X"), "время")
         dst.setAllDay_(True)
-        self.assertIsNone(cm.drifted(dst, src, "A", "X"))  # у суточных время не сверяется
+        self.assertIsNone(cm.drifted(dst, src, "A", "X"))
 
     def test_declined_and_availability(self):
         self.assertFalse(cm.declined_by_me(EK.EKEvent(attendees=[EK.EKParticipant("Кто-то", status=3), ME_ACCEPTED])))
         self.assertTrue(cm.declined_by_me(EK.EKEvent(attendees=[ME_DECLINED])))
         self.assertFalse(cm.declined_by_me(EK.EKEvent(attendees=None)))
-        cal = EK.EKCalendar("Calendar_Name", ICLOUD, avail_mask=0b0011)  # занят и свободен
+        cal = EK.EKCalendar("Calendar_Name", ICLOUD, avail_mask=0b0011)
         self.assertIsNone(cm.pick_availability(EK.EKEvent(availability=-1), cal))
         self.assertEqual(cm.pick_availability(EK.EKEvent(availability=1), cal), 1)
-        self.assertIsNone(cm.pick_availability(EK.EKEvent(availability=2), cal))  # «под вопросом» не поддержан
+        self.assertIsNone(cm.pick_availability(EK.EKEvent(availability=2), cal))
         self.assertIsNone(cm.pick_availability(EK.EKEvent(availability=0), EK.EKCalendar("x", ICLOUD, avail_mask=0)))
 
-
 class MirrorRunTest(Base):
-    """Сквозной прогон main() на подменном хранилище."""
 
     def setUp(self):
         super().setUp()
@@ -259,18 +240,12 @@ class MirrorRunTest(Base):
                               startDate=start, endDate=end, notes=cm.compose_notes("", key, fp) if key else None)
 
         self.dst = {
-            # копия, созданная прежней версией скрипта (ключ по времени начала)
             "E_legacy": copy(cm.legacy_key(self.src["E"]), "Старая копия", at(7), at(8)),
-            # две копии одного события — вторая лишняя
             "F1": copy(cm.source_key(self.src["F"]), "Задвоенная", at(9), at(10)),
             "F2": copy(cm.source_key(self.src["F"]), "Задвоенная", at(9), at(10)),
-            # копия события, которого в источнике больше нет
             "stale": copy("d" * 16, "Исчезнувшая", at(11), at(12)),
-            # событие без метки — создано вручную
             "orphan": copy(None, "Ручное событие", at(13), at(14)),
-            # копию встречи A утащили на телефоне далеко вперёд
             "far": copy(cm.source_key(self.src["A"]), "Встреча A", at(24 * 200), at(24 * 200 + 1)),
-            # чужая повторяющаяся серия (два вхождения)
             "X1": copy(None, "Чужая серия", at(15), at(16), ext="X", recurring=True),
             "X2": copy(None, "Чужая серия", at(15 + 24), at(16 + 24), ext="X", recurring=True),
         }
@@ -287,19 +262,17 @@ class MirrorRunTest(Base):
 
     def test_first_run(self):
         result = self.run_main(self.store)
-        # B — новая; A подхватила утащенную копию, E — копию со старым ключом, F — первую из двух
         self.assertEqual((result["created"], result["updated"], result["declined"], result["failed"]), (1, 3, 1, 0))
-        # удалены: исчезнувшая, ручное, вторая копия F, чужая серия (один раз целиком)
         self.assertEqual(result["removed"], 4)
         self.assertEqual(len(self.copies()), 4)
         self.assertTrue(self.store.committed)
         for title in ("Отменённая", "Отклонённая мной", "Личное", "Чужая серия", "Исчезнувшая", "Ручное событие"):
             self.assertFalse(self.titled(title), title)
-        self.assertIn(self.personal, self.store.events)  # личный календарь не тронут
+        self.assertIn(self.personal, self.store.events)
 
         (a,) = self.titled("Встреча A")
         self.assertIs(a, self.dst["far"])
-        self.assertIs(a.startDate(), self.src["A"].startDate())  # вернули на место
+        self.assertIs(a.startDate(), self.src["A"].startDate())
         self.assertEqual(a.URL().absoluteString(), TEAMS)
         self.assertIn("Организатор: Иван", a.notes())
         self.assertEqual(cm.parse_marker(a.notes())[0], cm.source_key(self.src["A"]))
@@ -308,7 +281,7 @@ class MirrorRunTest(Base):
 
         (e,) = self.titled("Старая копия")
         self.assertIs(e, self.dst["E_legacy"])
-        self.assertEqual(cm.parse_marker(e.notes())[0], cm.source_key(self.src["E"]))  # метка перепривязана
+        self.assertEqual(cm.parse_marker(e.notes())[0], cm.source_key(self.src["E"]))
 
         (f,) = self.titled("Задвоенная")
         self.assertIs(f, self.dst["F1"])
@@ -331,7 +304,7 @@ class MirrorRunTest(Base):
     def test_moved_occurrence_is_updated(self):
         self.run_main(self.store)
         (b,) = self.titled("Стендап")
-        self.src["B"].f.update(detached=True, startDate=at(26), endDate=at(26.5))  # одно повторение перенесли
+        self.src["B"].f.update(detached=True, startDate=at(26), endDate=at(26.5))
         result = self.run_main(self.store)
         self.assertEqual((result["created"], result["updated"], result["removed"]), (0, 1, 0))
         self.assertIs(self.titled("Стендап")[0], b)
@@ -364,7 +337,7 @@ class MirrorRunTest(Base):
 
     def test_hidden_exchange_skips_and_ignores_personal(self):
         self.run_main(self.store)
-        self.store.calendars.remove(self.src_cal)  # Exchange не виден, личный «Календарь» виден
+        self.store.calendars.remove(self.src_cal)
         result = self.run_main(self.store)
         self.assertEqual(result, {"exit": 0})
         self.assertTrue(self.logs[-1].startswith("пропуск"))
@@ -384,7 +357,6 @@ class MirrorRunTest(Base):
         self.assertEqual(a.title(), "Занято")
         self.assertIsNone(a.URL())
         self.assertEqual(len(self.titled("Занято")), 4)
-
 
 if __name__ == "__main__":
     unittest.main()

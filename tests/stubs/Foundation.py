@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Подменный Foundation — ровно то, что использует zercal.py."""
 import time as _time
 
 
@@ -17,17 +15,14 @@ class NSDate:
     def __repr__(self):
         return "NSDate(%s)" % self.ts
 
-
 class _RunLoop:
     def runMode_beforeDate_(self, mode, date):
         pass
-
 
 class NSRunLoop:
     @classmethod
     def currentRunLoop(cls):
         return _RunLoop()
-
 
 NSDefaultRunLoopMode = "kCFRunLoopDefaultMode"
 
@@ -43,10 +38,8 @@ class NSURL:
     def absoluteString(self):
         return self.s
 
-
 def NSMakeSize(width, height):
     return (width, height)
-
 
 class NSLocale:
     PREFERRED = ["ru-RU"]

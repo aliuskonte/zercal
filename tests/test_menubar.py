@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Офлайн-проверка локализации и переключения языков в menubar.py."""
 import os
 import sys
 import tempfile
@@ -12,8 +10,8 @@ sys.path.insert(0, os.path.join(HERE, "stubs"))
 if ROOT not in sys.path:
     sys.path.insert(1, ROOT)
 
-from Foundation import NSLocale  # noqa: E402
-import menubar  # noqa: E402
+from Foundation import NSLocale
+import menubar
 
 
 class MenuBarLanguageTest(unittest.TestCase):
@@ -60,7 +58,7 @@ class MenuBarLanguageTest(unittest.TestCase):
         self.assertEqual(menubar.LANG_FILE.read_text(encoding="utf-8").strip(), "en")
         self.assertEqual(menubar.load_lang(), "en")
         menubar.LANG_FILE.write_text("fr\n", encoding="utf-8")
-        self.assertEqual(menubar.load_lang(), "ru")  # fallback on invalid value
+        self.assertEqual(menubar.load_lang(), "ru")
 
     def test_format_done_line_ru_and_en(self):
         line = "готово: создано 2, обновлено 1, без изменений 5, удалено 0, отклонённых пропущено 1, ошибок 0"
@@ -96,7 +94,6 @@ class MenuBarLanguageTest(unittest.TestCase):
         )
         app = menubar.ZercalMenuBar()
 
-        # Initial Russian state
         self.assertEqual(app.lang, "ru")
         self.assertEqual(app.sync_item.title, "Синхронизировать")
         self.assertEqual(app.change_interval_item.title, "Изменить интервал…")
@@ -109,7 +106,6 @@ class MenuBarLanguageTest(unittest.TestCase):
         self.assertFalse(app.lang_en_item.state)
         self.assertIn("готово: создано 1, без изменений 3", app.status_item._menuitem.attributed_title.text)
 
-        # Switch to English via callback
         app.select_en(None)
         self.assertEqual(app.lang, "en")
         self.assertEqual(menubar.LANG_FILE.read_text(encoding="utf-8").strip(), "en")
@@ -124,7 +120,6 @@ class MenuBarLanguageTest(unittest.TestCase):
         self.assertTrue(app.lang_en_item.state)
         self.assertIn("done: created 1, unchanged 3", app.status_item._menuitem.attributed_title.text)
 
-        # Switch back to Russian via callback
         app.select_ru(None)
         self.assertEqual(app.lang, "ru")
         self.assertEqual(menubar.LANG_FILE.read_text(encoding="utf-8").strip(), "ru")
@@ -133,7 +128,6 @@ class MenuBarLanguageTest(unittest.TestCase):
         self.assertEqual(app.quit_button.title, "Выход")
         self.assertTrue(app.lang_ru_item.state)
         self.assertFalse(app.lang_en_item.state)
-
 
 if __name__ == "__main__":
     unittest.main()

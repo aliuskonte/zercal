@@ -1,14 +1,9 @@
-# -*- coding: utf-8 -*-
-"""Минимальная заглушка rumps для офлайн-тестов menubar.py."""
-
-
 class _NativeMenuItem:
     def __init__(self):
         self.attributed_title = None
 
     def setAttributedTitle_(self, attr_string):
         self.attributed_title = attr_string
-
 
 class MenuItem:
     def __init__(self, title, callback=None, key=None, icon=None, dimensions=None, template=None):
@@ -24,7 +19,6 @@ class MenuItem:
     def set_callback(self, callback, key=None):
         self.callback = callback
 
-
 class Timer:
     def __init__(self, callback, interval):
         self.callback = callback
@@ -33,7 +27,6 @@ class Timer:
 
     def start(self):
         self.started = True
-
 
 class App:
     def __init__(self, name, title=None, icon=None, template=None, menu=None, quit_button="Quit"):
@@ -47,12 +40,10 @@ class App:
     def run(self):
         pass
 
-
 class _WindowResponse:
     def __init__(self, clicked=False, text=""):
         self.clicked = clicked
         self.text = text
-
 
 class Window:
     def __init__(self, message="", title="", default_text="", ok=None, cancel=None, dimensions=(120, 24)):
@@ -66,10 +57,8 @@ class Window:
     def run(self):
         return _WindowResponse(False, self.default_text)
 
-
 def alert(*_args, **_kwargs):
     pass
-
 
 def notification(*_args, **_kwargs):
     pass

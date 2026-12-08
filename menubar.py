@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Menu bar приложение для Zercal: статус последней синхронизации,
-кнопка принудительного запуска, смена интервала автозапуска и переключение
-языка интерфейса (Русский / English).
-
-Не трогает логику самой синхронизации — только показывает статус
-(читает ~/Library/Logs/Zercal.log) и запускает тот же исполняемый
-файл, что и launchd (~/Applications/Zercal.app/.../applet), чтобы
-не создавать новый процесс, для которого macOS попросит отдельное
-разрешение на доступ к календарям.
-"""
 import os
 import re
 import subprocess
@@ -32,9 +22,6 @@ from Foundation import NSLocale, NSMakeSize
 
 
 def set_multiline_title(menu_item, text: str):
-    """Обычный menu_item.title у NSMenuItem не переносит строки даже с
-    embedded '\\n' — переносы просто пропадают. Нужен attributedTitle
-    с явным paragraph style."""
     style = NSMutableParagraphStyle.alloc().init()
     style.setLineBreakMode_(NSLineBreakByWordWrapping)
     attrs = {
@@ -44,13 +31,10 @@ def set_multiline_title(menu_item, text: str):
     attr_string = NSAttributedString.alloc().initWithString_attributes_(text, attrs)
     menu_item._menuitem.setAttributedTitle_(attr_string)
 
-
-NSPNGFileType = 4  # AppKit.NSBitmapImageFileType.PNG — стабильное значение
+NSPNGFileType = 4
 
 
 def emoji_icon(emoji: str, size: int = 128) -> NSImage:
-    """Рисует эмодзи в NSImage — чтобы у незабандленного скрипта была
-    приличная цветная иконка приложения в диалогах и алертах."""
     image = NSImage.alloc().initWithSize_(NSMakeSize(size, size))
     image.lockFocus()
     font = NSFont.systemFontOfSize_(size * 0.8)
@@ -63,11 +47,7 @@ def emoji_icon(emoji: str, size: int = 128) -> NSImage:
     image.unlockFocus()
     return image
 
-
 def prepare_custom_dialog_icon(src: Path, dst: Path, size: int = 256) -> bool:
-    """Готовит иконку для диалогов из пользовательского PNG (тот же
-    рисунок, что стоит на самом .app в Finder) — через sips, проще, чем
-    гонять через NSImage, и не тянет за собой лишние зависимости."""
     if not src.exists():
         return False
     try:
@@ -79,12 +59,7 @@ def prepare_custom_dialog_icon(src: Path, dst: Path, size: int = 256) -> bool:
         return False
     return dst.exists()
 
-
 def write_emoji_png(emoji: str, path: Path, size: int = 128) -> bool:
-    """Сохраняет emoji_icon() в PNG на диск — чтобы явно подставлять
-    иконку в диалоги rumps.Window/rumps.alert (icon_path нужен путь к
-    файлу, а не готовый NSImage). Запасной вариант, если пользовательской
-    иконки нет."""
     image = emoji_icon(emoji, size)
     rep = NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
     png_data = rep.representationUsingType_properties_(NSPNGFileType, {})
@@ -92,17 +67,7 @@ def write_emoji_png(emoji: str, path: Path, size: int = 128) -> bool:
         return False
     return bool(png_data.writeToFile_atomically_(str(path), True))
 
-
 def sf_symbol_png(symbol_name: str, path: Path, size: int = 18) -> bool:
-    """Сохраняет системный символ (SF Symbols) в PNG на диск — для
-    иконки в строке меню в том же чёрно-белом контурном стиле, что и
-    у соседних системных значков (rumps грузит иконку строки меню
-    только из файла).
-
-    Рисует через lockFocus/unlockFocus (как emoji_icon), а не через
-    TIFFRepresentation() напрямую — у векторного представления symbol-иконки
-    TIFFRepresentation() игнорирует последующий setSize_ и отдаёт код
-    в исходном мелком размере, отсюда размытие на Retina."""
     symbol = NSImage.imageWithSystemSymbolName_accessibilityDescription_(symbol_name, None)
     if symbol is None:
         return False
@@ -115,7 +80,6 @@ def sf_symbol_png(symbol_name: str, path: Path, size: int = 18) -> bool:
     if png_data is None:
         return False
     return bool(png_data.writeToFile_atomically_(str(path), True))
-
 
 APPSUP = Path.home() / "Library/Application Support/Zercal"
 LOG = Path.home() / "Library/Logs/Zercal.log"
@@ -197,7 +161,6 @@ STRINGS = {
 
 LOG_LINE_RE = re.compile(r"^\[(?P<ts>[^\]]+)\]\s+(?P<rest>.*)$")
 
-# Формат строки жёстко зашит в zercal.py (см. "готово: создано %d, ...").
 DONE_LINE_RE = re.compile(
     r"^готово: создано (\d+), обновлено (\d+), без изменений (\d+), удалено (\d+), "
     r"отклонённых пропущено (\d+), ошибок (\d+)$"
@@ -249,7 +212,6 @@ _LOG_EN_RULES = (
 
 
 def detect_default_lang() -> str:
-    """Определяет язык по умолчанию из системных настроек macOS."""
     try:
         langs = list(NSLocale.preferredLanguages() or [])
         if langs and str(langs[0]).lower().startswith("ru"):
@@ -257,7 +219,6 @@ def detect_default_lang() -> str:
     except Exception:
         pass
     return "en"
-
 
 def load_lang(path: Path = None) -> str:
     target = LANG_FILE if path is None else path
@@ -270,7 +231,6 @@ def load_lang(path: Path = None) -> str:
         pass
     return detect_default_lang()
 
-
 def save_lang(lang: str, path: Path = None) -> None:
     if lang not in SUPPORTED_LANGS:
         raise ValueError(f"Unsupported language: {lang}")
@@ -278,19 +238,14 @@ def save_lang(lang: str, path: Path = None) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(lang + "\n", encoding="utf-8")
 
-
 def translate_log_status(rest: str) -> str:
-    """Переводит типовые строки статуса из Zercal.log на английский."""
     for pattern, formatter in _LOG_EN_RULES:
         m = pattern.match(rest)
         if m:
             return formatter(m)
     return rest
 
-
 def format_done_line(rest: str, lang: str = "ru") -> str:
-    """Прячет из строки результата категории с нулевым значением —
-    оставляет только то, что реально произошло — и переводит на выбранный язык."""
     if lang not in SUPPORTED_LANGS:
         lang = "ru"
     m = DONE_LINE_RE.match(rest)
@@ -302,7 +257,6 @@ def format_done_line(rest: str, lang: str = "ru") -> str:
     if lang == "en":
         return translate_log_status(rest)
     return rest
-
 
 def read_last_status(lang: str = "ru"):
     if lang not in SUPPORTED_LANGS:
@@ -328,26 +282,20 @@ def read_last_status(lang: str = "ru"):
         return m.group("ts"), m.group("rest")
     return "—", lines[-1]
 
-
 def current_sync_plist_path():
-    """Путь к plist задания синхронизации — рабочий (если автозапуск
-    включён) или отложенный в сторону (если выключен)."""
     if SYNC_PLIST.exists():
         return SYNC_PLIST
     if SYNC_PLIST_DISABLED.exists():
         return SYNC_PLIST_DISABLED
     return None
 
-
 def autostart_enabled() -> bool:
     return SYNC_PLIST.exists()
-
 
 def set_autostart(enabled: bool, lang: str = "ru"):
     if lang not in SUPPORTED_LANGS:
         lang = "ru"
     uid = os.getuid()
-    # bootout может упасть, если задание сейчас не загружено — это не ошибка
     subprocess.run(["launchctl", "bootout", f"gui/{uid}/{SYNC_LABEL}"], capture_output=True)
     if enabled:
         if not SYNC_PLIST.exists() and SYNC_PLIST_DISABLED.exists():
@@ -359,7 +307,6 @@ def set_autostart(enabled: bool, lang: str = "ru"):
     else:
         if SYNC_PLIST.exists():
             SYNC_PLIST.rename(SYNC_PLIST_DISABLED)
-
 
 def read_interval_seconds():
     path = current_sync_plist_path()
@@ -373,7 +320,6 @@ def read_interval_seconds():
         return int(out.stdout.strip())
     except Exception:
         return None
-
 
 def write_interval_seconds(seconds: int, lang: str = "ru"):
     if lang not in SUPPORTED_LANGS:
@@ -391,15 +337,11 @@ def write_interval_seconds(seconds: int, lang: str = "ru"):
         subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(SYNC_PLIST)], check=True,
                         capture_output=True, text=True)
 
-
 class ZercalMenuBar(rumps.App):
     def __init__(self):
         self.lang = load_lang()
         self.is_syncing = False
         icon_path = APPSUP / "menubar_icon.png"
-        # rumps всегда показывает иконку строки меню с логическим размером
-        # 20×20 точек (см. rumps._nsimage_from_file) — файл рендерим в разы
-        # крупнее, иначе на Retina-экране получится размыто.
         has_icon = sf_symbol_png("calendar", icon_path, size=160)
         if not prepare_custom_dialog_icon(CUSTOM_ICON_SRC, DIALOG_ICON):
             write_emoji_png("📅", DIALOG_ICON)
@@ -554,7 +496,6 @@ class ZercalMenuBar(rumps.App):
 
     def open_log(self, _sender):
         subprocess.run(["open", str(LOG)])
-
 
 if __name__ == "__main__":
     app = NSApplication.sharedApplication()

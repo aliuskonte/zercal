@@ -1,9 +1,4 @@
 #!/bin/bash
-# Устанавливает menu bar-приложение поверх уже установленного Zercal
-# (см. install.sh). Использует то же Python-окружение, тот же исполняемый
-# файл ~/Applications/Zercal.app для запуска синхронизации (чтобы не
-# запрашивать у macOS отдельное разрешение на доступ к календарям) и тот
-# же лог.
 set -euo pipefail
 
 APPSUP="$HOME/Library/Application Support/Zercal"

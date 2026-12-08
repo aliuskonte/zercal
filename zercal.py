@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Zercal — одностороннее зеркало календаря на macOS.
-
-Копирует события из исходного календаря (например, корпоративный Exchange,
-доступный только через VPN) в целевой календарь iCloud, который затем
-уезжает на Android через CalDAV-клиент (Sync for iCloud / DAVx5).
-
-Синхронизация односторонняя: источник -> приёмник.
-Скрипт идемпотентен: повторный запуск не плодит дубликаты, изменяет только
-то, что реально поменялось, и удаляет копии исчезнувших событий.
-"""
-
 import hashlib
 import os
 import re
@@ -19,12 +6,8 @@ import sys
 import time
 import datetime
 
-# ---------------------------------------------------------------- конфигурация
-
 
 def env_int(name, default):
-    """Целое из окружения: пусто — значение по умолчанию, не число — None
-    (проверяется в check_config, чтобы опечатка не прошла молча)."""
     raw = os.environ.get(name, "").strip()
     if not raw:
         return default
@@ -33,84 +16,57 @@ def env_int(name, default):
     except ValueError:
         return None
 
-
-# Имя исходного календаря — ровно как он подписан в приложении «Календарь».
 SRC_CALENDAR = os.environ.get("ZERCAL_SRC", "Календарь")
 
-# Аккаунт исходного календаря. Пусто — любой аккаунт типа Exchange. Имя
-# аккаунта (как в «Календаре») задают, если корпоративный календарь не Exchange
-# или аккаунтов Exchange несколько.
 SRC_ACCOUNT = os.environ.get("ZERCAL_SRC_ACCOUNT", "").strip()
 
-# Имя целевого календаря. Должен быть создан вручную в аккаунте iCloud.
 DST_CALENDAR = os.environ.get("ZERCAL_DST", "Calendar_Name")
 
-# Аккаунт целевого календаря: только из него события уедут на телефон.
 DST_ACCOUNT = os.environ.get("ZERCAL_DST_ACCOUNT", "").strip() or "iCloud"
 
-# Окно синхронизации в днях.
 DAYS_BACK = env_int("ZERCAL_DAYS_BACK", 30)
 DAYS_AHEAD = env_int("ZERCAL_DAYS_AHEAD", 30)
 
-# Что копировать: "full" — всё (описание, место, участники, ссылка),
-# "light" — только название, время и ссылка, "busy" — только блоки занятости.
 DETAIL = os.environ.get("ZERCAL_DETAIL", "full").strip().lower()
 DETAIL_MODES = ("full", "light", "busy")
 
-# Напоминания у копий: "source" — как у исходного события, "off" — без
-# напоминаний, число — одно напоминание за столько минут до начала.
 ALARMS = os.environ.get("ZERCAL_ALARMS", "source").strip().lower()
 
-# Не копировать встречи, которые пользователь отклонил.
 SKIP_DECLINED = os.environ.get("ZERCAL_SKIP_DECLINED", "1") == "1"
 
-# Не удалять копии, если источник вернул ноль событий (защита от обрыва VPN).
 GUARD_EMPTY_SOURCE = os.environ.get("ZERCAL_GUARD_EMPTY", "1") == "1"
 
-# Копии ищем дальше в будущее, чем окно источника: легитимных копий за окном
-# не бывает, а утащенная на телефоне вперёд копия так исправится сразу.
-# (EventKit ограничивает одну выборку четырьмя годами.)
 DST_LOOKAHEAD_DAYS = 3 * 365
 
 MARKER = "⟦zercal⟧"
 MARKER_RE = re.compile(re.escape(MARKER) + r"\s+([0-9a-f]{16})\s+([0-9a-f]{16})")
 
-# Ссылка на подключение: Outlook кладёт её в текст приглашения, а не в поле URL.
 URL_RE = re.compile(r"https?://[^\s<>\"'()\[\]]+")
-# Ссылки на конференции предпочитаем любым другим ссылкам в тексте.
 MEETING_HOSTS = (
     "teams.microsoft.com", "teams.live.com", "zoom.us", "meet.google.com",
     "telemost.yandex", "jazz.sber", "salutejazz", "ktalk.ru", "webex.com",
     "mts-link.ru", "trueconf", "vk.com/call",
 )
 
-# ------------------------------------------------------------- вспомогательное
-
 
 def log(msg):
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     print("[%s] %s" % (stamp, msg), flush=True)
 
-
 def die(msg, code=1):
-    """Настоящая ошибка конфигурации — требует вмешательства человека."""
     log("ОШИБКА: " + msg)
     sys.exit(code)
 
-
 def skip(msg):
-    """Временная помеха (нет VPN, календарь не подключён) — молча выходим."""
     log("пропуск: " + msg)
     sys.exit(0)
 
-
 try:
-    import objc  # noqa: F401
+    import objc
     from Foundation import NSDate, NSRunLoop, NSDefaultRunLoopMode, NSURL
     import EventKit
-except ImportError as exc:  # pragma: no cover
+except ImportError as exc:
     die("не найден PyObjC (%s). Переустановите окружение: bash install.sh" % exc)
-
 
 EK_ENTITY_EVENT = 0
 EK_SPAN_THIS_EVENT = 0
@@ -122,7 +78,6 @@ EK_SOURCE_EXCHANGE = 1
 
 
 def check_config():
-    """Опечатка в настройках должна останавливать скрипт, а не молча менять режим."""
     if DETAIL not in DETAIL_MODES:
         die(
             "ZERCAL_DETAIL=«%s» не поддерживается; допустимо: %s"
@@ -141,9 +96,7 @@ def check_config():
             "Переименуйте целевой — иначе скрипт сотрёт исходный." % SRC_CALENDAR
         )
 
-
 def request_access(store):
-    """Запрашивает доступ к календарям и ждёт ответа пользователя."""
     result = {}
 
     def handler(granted, error):
@@ -163,49 +116,34 @@ def request_access(store):
         )
     return result.get("granted", False)
 
-
 def short_hash(*parts):
     raw = "|".join(p if p is not None else "" for p in parts)
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
-
 
 def nsdate_to_ts(d):
     if d is None:
         return 0
     return int(round(float(d.timeIntervalSince1970())))
 
-
 def url_string(event):
     u = event.URL()
     return str(u.absoluteString()) if u else ""
 
-
-# ------------------------------------------------------------ выбор календарей
-
-
 def account_of(cal):
-    """Название аккаунта, в котором лежит календарь (как в приложении «Календарь»)."""
     src = cal.source()
     return (src.title() or "") if src is not None else ""
-
 
 def account_type(cal):
     src = cal.source()
     return int(src.sourceType()) if src is not None else -1
 
-
 def describe(calendars):
-    """Список календарей с аккаунтами для сообщений об ошибках."""
     items = sorted(
         "«%s» (%s)" % (c.title() or "?", account_of(c) or "?") for c in calendars
     )
     return ", ".join(items) or "(ни одного)"
 
-
 def pick_source(calendars):
-    """Исходный календарь берём только из нужного аккаунта: одноимённый личный
-    календарь (например, в iCloud) не должен попасть в зеркало, даже когда
-    Exchange временно не виден."""
     named = [c for c in calendars if (c.title() or "") == SRC_CALENDAR]
     if SRC_ACCOUNT:
         where = "в аккаунте «%s»" % SRC_ACCOUNT
@@ -233,9 +171,7 @@ def pick_source(calendars):
         )
     return found[0]
 
-
 def pick_destination(calendars):
-    """Целевой календарь — только из аккаунта, который синхронизируется с телефоном."""
     named = [c for c in calendars if (c.title() or "") == DST_CALENDAR]
     found = [c for c in named if account_of(c).casefold() == DST_ACCOUNT.casefold()]
     if not found:
@@ -267,13 +203,7 @@ def pick_destination(calendars):
         )
     return cal
 
-
-# ------------------------------------------------------------ содержимое копии
-
-
 def find_link(event):
-    """Ссылка на подключение: поле URL события, иначе первая подходящая ссылка
-    из места или описания (Outlook кладёт ссылку на конференцию в текст)."""
     direct = url_string(event)
     if direct:
         return direct
@@ -284,7 +214,6 @@ def find_link(event):
         if any(host in link for host in MEETING_HOSTS):
             return link
     return links[0] if links else ""
-
 
 def participants_block(event):
     lines = []
@@ -308,16 +237,13 @@ def participants_block(event):
             lines.append("Участники: " + ", ".join(names))
     return "\n".join(lines)
 
-
 def build_payload(event):
-    """Возвращает (title, location, notes, url) для копии события."""
     title = (event.title() or "").strip() or "(без названия)"
 
     if DETAIL == "busy":
         return ("Занято", None, "", "")
     link = find_link(event)
     if DETAIL == "light":
-        # Ссылку кладём и в описание: поле URL на Android-календарях не видно.
         return (title, None, link, link)
 
     location = (event.location() or "").strip() or None
@@ -330,9 +256,7 @@ def build_payload(event):
         chunks.append(people)
     return (title, location, "\n\n".join(chunks), link)
 
-
 def alarm_offsets(event):
-    """Смещения напоминаний копии в секундах от начала (отрицательные — до начала)."""
     if ALARMS == "off":
         return []
     if ALARMS.isdigit():
@@ -347,15 +271,12 @@ def alarm_offsets(event):
             offsets.add(int(round(float(alarm.relativeOffset()))))
     return sorted(offsets)
 
-
 def pick_availability(event, cal):
-    """Занятость (занят/свободен/под вопросом) для копии; None — календарь её не поддерживает."""
     avail = int(event.availability())
     if avail < 0:
         return None
     mask = int(cal.supportedEventAvailabilities())
     return avail if mask & (1 << avail) else None
-
 
 def calc_fp(title, location, notes, url_str, start_ts, end_ts, all_day, alarms, avail):
     return short_hash(
@@ -370,35 +291,25 @@ def calc_fp(title, location, notes, url_str, start_ts, end_ts, all_day, alarms, 
         "" if avail is None else str(avail),
     )
 
-
 def event_uid(event):
     return str(event.calendarItemExternalIdentifier() or event.eventIdentifier() or "")
 
-
 def source_key(event):
-    """Стабильный ключ события: для обычного — его идентификатор, для вхождения
-    повторяющейся серии — идентификатор плюс исходная дата вхождения. Перенос
-    встречи ключ не меняет, поэтому на телефоне он выглядит как правка."""
     uid = event_uid(event)
     if event.hasRecurrenceRules() or event.isDetached():
         anchor = event.occurrenceDate() or event.startDate()
         return short_hash(uid, str(nsdate_to_ts(anchor)))
     return short_hash(uid)
 
-
 def legacy_key(event):
-    """Ключ прежних версий (идентификатор + время начала) — чтобы подхватить их копии."""
     return short_hash(event_uid(event), str(nsdate_to_ts(event.startDate())))
-
 
 def compose_notes(notes, key, fp):
     body = (notes or "").strip()
     tag = "%s %s %s" % (MARKER, key, fp)
     return (body + "\n\n" + tag) if body else tag
 
-
 def parse_marker(notes):
-    """Берёт последний маркер — тело события могло содержать похожий текст."""
     if not notes:
         return None
     found = list(MARKER_RE.finditer(notes))
@@ -407,29 +318,24 @@ def parse_marker(notes):
     m = found[-1]
     return m.group(1), m.group(2)
 
-
 def drifted(dst_event, src_event, title, location):
-    """Правил ли кто-то копию вручную (например, с телефона). Возвращает, что именно."""
     if (dst_event.title() or "").strip() != (title or ""):
         return "тему"
     if (dst_event.location() or "").strip() != (location or ""):
         return "место"
     if src_event.isAllDay() or dst_event.isAllDay():
-        return None  # EventKit нормализует даты суточных событий
+        return None
     if nsdate_to_ts(dst_event.startDate()) != nsdate_to_ts(src_event.startDate()):
         return "время"
     if nsdate_to_ts(dst_event.endDate()) != nsdate_to_ts(src_event.endDate()):
         return "время"
     return None
 
-
 def declined_by_me(event):
-    """Отклонил ли пользователь это приглашение."""
     for a in event.attendees() or []:
         if a.isCurrentUser() and int(a.participantStatus()) == EK_PARTICIPANT_DECLINED:
             return True
     return False
-
 
 def apply_payload(
     dst_event, src_event, title, location, notes, url_str, alarms, avail, key, fp, cal
@@ -450,10 +356,6 @@ def apply_payload(
     )
     if avail is not None:
         dst_event.setAvailability_(avail)
-
-
-# ------------------------------------------------------------------------ main
-
 
 def main():
     check_config()
@@ -510,7 +412,7 @@ def main():
             continue
         key, fp = parsed
         if key in existing:
-            orphans.append(ev)  # дубликат
+            orphans.append(ev)
             continue
         existing[key] = (ev, fp)
 
@@ -545,8 +447,6 @@ def main():
 
         entry = existing.get(key)
         if entry is None:
-            # Копия, созданная прежней версией скрипта (ключ по времени начала):
-            # перепривязываем её к новому ключу вместо удаления и пересоздания.
             old_key = legacy_key(ev)
             if old_key != key and old_key in existing:
                 entry = (existing.pop(old_key)[0], None)
@@ -594,7 +494,6 @@ def main():
     for dst_ev in orphans:
         span = EK_SPAN_THIS_EVENT
         if dst_ev.hasRecurrenceRules():
-            # повторяющуюся серию удаляем один раз целиком, а не по вхождениям
             uid = event_uid(dst_ev)
             if uid in series_done:
                 continue
@@ -617,13 +516,12 @@ def main():
         % (created, updated, skipped, removed, declined, failed)
     )
 
-
 if __name__ == "__main__":
     try:
         main()
     except SystemExit:
         raise
-    except Exception as exc:  # pragma: no cover
+    except Exception as exc:
         import traceback
 
         log("необработанная ошибка: %s" % exc)

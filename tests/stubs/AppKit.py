@@ -1,7 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Минимальная заглушка AppKit для офлайн-тестов menubar.py без PyObjC."""
-
-
 class _AllocInit:
     @classmethod
     def alloc(cls):
@@ -9,7 +5,6 @@ class _AllocInit:
 
     def init(self):
         return self
-
 
 class NSApplication:
     @classmethod
@@ -21,7 +16,6 @@ class NSApplication:
 
     def setApplicationIconImage_(self, _image):
         pass
-
 
 NSApplicationActivationPolicyAccessory = 1
 NSFontAttributeName = "NSFont"
@@ -38,7 +32,6 @@ class NSFont:
     def systemFontOfSize_(cls, size):
         return ("systemFont", size)
 
-
 class NSMutableParagraphStyle(_AllocInit):
     def __init__(self):
         self.mode = None
@@ -46,12 +39,10 @@ class NSMutableParagraphStyle(_AllocInit):
     def setLineBreakMode_(self, mode):
         self.mode = mode
 
-
 class _Size:
     def __init__(self, width, height):
         self.width = width
         self.height = height
-
 
 class NSAttributedString(_AllocInit):
     def __init__(self):
@@ -69,11 +60,9 @@ class NSAttributedString(_AllocInit):
     def drawAtPoint_(self, _pt):
         pass
 
-
 class _PngData:
     def writeToFile_atomically_(self, _path, _atomic):
         return True
-
 
 class NSBitmapImageRep:
     @classmethod
@@ -82,7 +71,6 @@ class NSBitmapImageRep:
 
     def representationUsingType_properties_(self, _ftype, _props):
         return _PngData()
-
 
 class NSImage(_AllocInit):
     @classmethod

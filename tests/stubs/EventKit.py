@@ -1,16 +1,7 @@
-# -*- coding: utf-8 -*-
-"""Подменный EventKit для проверок без доступа к календарям.
-
-Повторяет ту часть интерфейса PyObjC, которой пользуется zercal.py:
-хранилище, календари с аккаунтами, события с геттерами и сеттерами, участники,
-напоминания. Это не эмуляция EventKit, а стенд для проверки логики выбора
-календарей и сравнения событий.
-"""
 import itertools
 
 _ids = itertools.count(1)
 
-# Проверка кладёт сюда своё хранилище; EKEventStore.alloc().init() вернёт его.
 CURRENT_STORE = None
 
 
@@ -18,15 +9,12 @@ class _Alloc:
     def init(self):
         return CURRENT_STORE
 
-
 class EKEventStore:
     @classmethod
     def alloc(cls):
         return _Alloc()
 
-
 class EKSource:
-    """Аккаунт: название и тип (0 — локальный, 1 — Exchange, 2 — CalDAV/iCloud)."""
 
     def __init__(self, title, source_type):
         self._title = title
@@ -37,7 +25,6 @@ class EKSource:
 
     def sourceType(self):
         return self._type
-
 
 class EKCalendar:
     def __init__(self, title, source, writable=True, avail_mask=0b1111):
@@ -65,7 +52,6 @@ class EKCalendar:
     def __repr__(self):
         return "Cal(%s/%s)" % (self._title, self._source.title())
 
-
 class EKParticipant:
     def __init__(self, name, status=1, current=False, url=None):
         self._name = name
@@ -84,7 +70,6 @@ class EKParticipant:
 
     def participantStatus(self):
         return self._status
-
 
 class EKAlarm:
     def __init__(self, offset=None, absolute=None):
@@ -105,9 +90,7 @@ class EKAlarm:
     def absoluteDate(self):
         return self._absolute
 
-
 class EKEvent:
-    """Событие: все поля в словаре f, геттеры/сеттеры — как у PyObjC."""
 
     def __init__(self, store=None, **fields):
         self._store = store
@@ -159,9 +142,7 @@ class EKEvent:
     def __repr__(self):
         return "Ev(%s @%s)" % (self.f["title"], self.f["calendar"])
 
-
 class FakeStore:
-    """Хранилище: календари и события; выборка по окну и календарю, сохранение, удаление."""
 
     def __init__(self, calendars, events):
         self.calendars = list(calendars)
@@ -200,7 +181,6 @@ class FakeStore:
             return (False, "нет такого события")
         victims = [event]
         if span == 1 and event.calendarItemExternalIdentifier():
-            # «это и будущие» — вся серия с тем же идентификатором в том же календаре
             victims = [
                 e for e in self.events
                 if e.calendar() is event.calendar()
