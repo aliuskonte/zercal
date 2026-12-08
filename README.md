@@ -8,7 +8,7 @@ Sync is strictly one-way (`source → destination`). Meeting invitations are sti
 
 ## Requirements
 
-- A Mac with both your corporate **Exchange** account and your **iCloud** account signed in to Apple **Calendar**.
+- **macOS** (tested on **macOS 26.2 Tahoe**) with both your corporate **Exchange** account and your **iCloud** account signed in to Apple **Calendar**.
 - Apple Command Line Tools (provides Python 3). If not installed yet: `xcode-select --install`.
 - Internet access during the first installation to download `PyObjC` (and `rumps` for the optional menu bar app). After installation, network access is only needed for Exchange/iCloud syncing itself.
 
