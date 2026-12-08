@@ -42,3 +42,15 @@ class NSURL:
 
     def absoluteString(self):
         return self.s
+
+
+def NSMakeSize(width, height):
+    return (width, height)
+
+
+class NSLocale:
+    PREFERRED = ["ru-RU"]
+
+    @classmethod
+    def preferredLanguages(cls):
+        return list(cls.PREFERRED)

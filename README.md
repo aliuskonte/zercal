@@ -59,12 +59,13 @@ bash install_menubar.sh
 
 It displays the timestamp and summary of the latest sync and provides:
 
-- **Sync now** (`Синхронизировать`) — trigger an immediate sync without waiting for the schedule;
-- **Change interval…** (`Изменить интервал…`) — change the sync interval without reinstalling;
+- **Sync Now** (`Синхронизировать`) — trigger an immediate sync without waiting for the schedule;
+- **Change Interval…** (`Изменить интервал…`) — change the sync interval without reinstalling;
 - **Autostart** (`Автозапуск`) — toggle scheduled background sync on/off (when off, sync only runs manually);
+- **Language** (`Язык`) — switch the menu bar UI on the fly between **English** and **Русский** (defaults to your macOS system language and remembers your choice);
 - **Logs** (`Логи`) — open the sync log file.
 
-*(Note: menu bar labels and log messages are currently in Russian.)*
+*(Note: raw entries inside `~/Library/Logs/Zercal.log` are written in Russian, while the menu bar translates status lines into the selected UI language.)*
 
 Clicking **Quit** (`Выход`) in the menu stops the menu bar app cleanly without forcing an automatic restart. To launch it again, open `~/Applications/Zercal.app` from Finder, Launchpad, or Spotlight.
 
