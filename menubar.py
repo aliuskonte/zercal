@@ -161,15 +161,59 @@ STRINGS = {
 
 LOG_LINE_RE = re.compile(r"^\[(?P<ts>[^\]]+)\]\s+(?P<rest>.*)$")
 
-DONE_LINE_RE = re.compile(
+DONE_LINE_EN_RE = re.compile(
+    r"^done: created (\d+), updated (\d+), unchanged (\d+), removed (\d+), "
+    r"declined skipped (\d+), errors (\d+)$"
+)
+DONE_LINE_RU_RE = re.compile(
     r"^готово: создано (\d+), обновлено (\d+), без изменений (\d+), удалено (\d+), "
     r"отклонённых пропущено (\d+), ошибок (\d+)$"
 )
+DONE_LINE_RE = DONE_LINE_EN_RE
 DONE_LABELS_BY_LANG = {
     "ru": ["создано", "обновлено", "без изменений", "удалено", "отклонённых пропущено", "ошибок"],
     "en": ["created", "updated", "unchanged", "removed", "declined skipped", "errors"],
 }
 DONE_LABELS = DONE_LABELS_BY_LANG["ru"]
+
+_LOG_RU_RULES = (
+    (
+        re.compile(r"^skipped: source is empty.*$"),
+        lambda _m: "пропуск: источник пуст, а копии есть — вероятно, нет VPN. Ничего не трогаю.",
+    ),
+    (
+        re.compile(r'^skipped: source calendar "(.+?)".*$'),
+        lambda m: f"пропуск: исходный календарь «{m.group(1)}» недоступен — вероятно, нет VPN",
+    ),
+    (
+        re.compile(r"^skipped:\s*(.*)$"),
+        lambda m: f"пропуск: {m.group(1)}",
+    ),
+    (
+        re.compile(r"^ERROR: no access to Calendars\..*$"),
+        lambda _m: "ОШИБКА: нет доступа к календарям (проверьте Системные настройки → Календари)",
+    ),
+    (
+        re.compile(r'^ERROR: destination calendar "(.+?)" not found\..*$'),
+        lambda m: f"ОШИБКА: целевой календарь «{m.group(1)}» не найден",
+    ),
+    (
+        re.compile(r'^ERROR: destination calendar "(.+?)" found, but not in account "(.+?)".*$'),
+        lambda m: f"ОШИБКА: целевой календарь «{m.group(1)}» не в аккаунте «{m.group(2)}»",
+    ),
+    (
+        re.compile(r'^ERROR: destination calendar "(.+?)" is under "On My Mac".*$'),
+        lambda m: f"ОШИБКА: целевой календарь «{m.group(1)}» лежит «На моём Mac»",
+    ),
+    (
+        re.compile(r"^ERROR:\s*(.*)$"),
+        lambda m: f"ОШИБКА: {m.group(1)}",
+    ),
+    (
+        re.compile(r"^unhandled error:\s*(.*)$"),
+        lambda m: f"необработанная ошибка: {m.group(1)}",
+    ),
+)
 
 _LOG_EN_RULES = (
     (
@@ -238,8 +282,9 @@ def save_lang(lang: str, path: Path = None) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(lang + "\n", encoding="utf-8")
 
-def translate_log_status(rest: str) -> str:
-    for pattern, formatter in _LOG_EN_RULES:
+def translate_log_status(rest: str, lang: str = "en") -> str:
+    rules = _LOG_RU_RULES if lang == "ru" else _LOG_EN_RULES
+    for pattern, formatter in rules:
         m = pattern.match(rest)
         if m:
             return formatter(m)
@@ -248,15 +293,13 @@ def translate_log_status(rest: str) -> str:
 def format_done_line(rest: str, lang: str = "ru") -> str:
     if lang not in SUPPORTED_LANGS:
         lang = "ru"
-    m = DONE_LINE_RE.match(rest)
+    m = DONE_LINE_EN_RE.match(rest) or DONE_LINE_RU_RE.match(rest)
     if m:
         labels = DONE_LABELS_BY_LANG[lang]
         parts = [f"{label} {val}" for label, val in zip(labels, m.groups()) if int(val) > 0]
         body = ", ".join(parts) if parts else STRINGS[lang]["done_no_changes"]
         return STRINGS[lang]["done_prefix"] + body
-    if lang == "en":
-        return translate_log_status(rest)
-    return rest
+    return translate_log_status(rest, lang)
 
 def read_last_status(lang: str = "ru"):
     if lang not in SUPPORTED_LANGS:
@@ -275,7 +318,10 @@ def read_last_status(lang: str = "ru"):
             continue
         rest = m.group("rest")
         lowered = rest.lower()
-        if "готово:" in lowered or "пропуск" in lowered or "ошиб" in lowered:
+        if any(
+            tok in lowered
+            for tok in ("done:", "skipped:", "error:", "unhandled error:", "готово:", "пропуск", "ошиб")
+        ):
             return m.group("ts"), rest
     m = LOG_LINE_RE.match(lines[-1])
     if m:

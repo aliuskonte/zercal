@@ -31,8 +31,8 @@ ME_DECLINED = EK.EKParticipant("Я", status=3, current=True)
 TEAMS = "https://teams.microsoft.com/l/meetup-join/abc"
 
 SUMMARY_RE = re.compile(
-    r"создано (\d+), обновлено (\d+), без изменений (\d+), удалено (\d+), "
-    r"отклонённых пропущено (\d+), ошибок (\d+)"
+    r"created (\d+), updated (\d+), unchanged (\d+), removed (\d+), "
+    r"declined skipped (\d+), errors (\d+)"
 )
 COUNTERS = ("created", "updated", "skipped", "removed", "declined", "failed")
 
@@ -166,7 +166,7 @@ class PureFunctionsTest(Base):
         target = EK.EKCalendar("Calendar_Name", ICLOUD)
         self.assertIs(cm.pick_source([work, personal, target]), work)
         message = self.assertExits(lambda: cm.pick_source([personal, target]), 0)
-        self.assertTrue(message.startswith("пропуск"))
+        self.assertTrue(message.startswith("skipped:"))
         self.assertIn("ZERCAL_SRC_ACCOUNT", message)
         self.assertIn("iCloud", message)
         second = EK.EKCalendar("Календарь", EK.EKSource("Exchange 2", 1))
@@ -182,7 +182,7 @@ class PureFunctionsTest(Base):
         local = EK.EKCalendar("Calendar_Name", LOCAL)
         self.assertIs(cm.pick_destination([work, target, local]), target)
         self.assertIn("На моём Mac", self.assertExits(lambda: cm.pick_destination([work, local]), 1))
-        self.assertIn("не найден", self.assertExits(lambda: cm.pick_destination([work]), 1))
+        self.assertIn("not found", self.assertExits(lambda: cm.pick_destination([work]), 1))
         self.assertExits(lambda: cm.pick_destination([target, EK.EKCalendar("Calendar_Name", ICLOUD)]), 1)
 
     def test_drifted(self):
@@ -190,13 +190,13 @@ class PureFunctionsTest(Base):
         dst = EK.EKEvent(title="A", location="X", startDate=at(1), endDate=at(2))
         self.assertIsNone(cm.drifted(dst, src, "A", "X"))
         dst.setTitle_("A (перенесли)")
-        self.assertEqual(cm.drifted(dst, src, "A", "X"), "тему")
+        self.assertEqual(cm.drifted(dst, src, "A", "X"), "title")
         dst.setTitle_("A ")
         dst.setLocation_(None)
-        self.assertEqual(cm.drifted(dst, src, "A", "X"), "место")
+        self.assertEqual(cm.drifted(dst, src, "A", "X"), "location")
         dst.setLocation_("X")
         dst.setStartDate_(at(1.5))
-        self.assertEqual(cm.drifted(dst, src, "A", "X"), "время")
+        self.assertEqual(cm.drifted(dst, src, "A", "X"), "time")
         dst.setAllDay_(True)
         self.assertIsNone(cm.drifted(dst, src, "A", "X"))
 
@@ -317,7 +317,7 @@ class MirrorRunTest(Base):
         result = self.run_main(self.store)
         self.assertEqual(result["updated"], 1)
         self.assertEqual((a.title(), a.location()), ("Встреча A", "Переговорка"))
-        self.assertTrue(any("правили вручную" in m for m in self.logs))
+        self.assertTrue(any("edited manually" in m for m in self.logs))
 
     def test_cancelled_event_copy_removed(self):
         self.run_main(self.store)
@@ -332,7 +332,7 @@ class MirrorRunTest(Base):
             self.store.events.remove(ev)
         result = self.run_main(self.store)
         self.assertEqual(result, {"exit": 0})
-        self.assertIn("источник пуст", self.logs[-1])
+        self.assertIn("source is empty", self.logs[-1])
         self.assertEqual(len(self.copies()), 4)
 
     def test_hidden_exchange_skips_and_ignores_personal(self):
@@ -340,7 +340,7 @@ class MirrorRunTest(Base):
         self.store.calendars.remove(self.src_cal)
         result = self.run_main(self.store)
         self.assertEqual(result, {"exit": 0})
-        self.assertTrue(self.logs[-1].startswith("пропуск"))
+        self.assertTrue(self.logs[-1].startswith("skipped:"))
         self.assertEqual(len(self.copies()), 4)
         self.assertFalse(self.titled("Личное"))
 

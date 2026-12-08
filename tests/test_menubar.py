@@ -61,35 +61,44 @@ class MenuBarLanguageTest(unittest.TestCase):
         self.assertEqual(menubar.load_lang(), "ru")
 
     def test_format_done_line_ru_and_en(self):
-        line = "готово: создано 2, обновлено 1, без изменений 5, удалено 0, отклонённых пропущено 1, ошибок 0"
+        en_line = "done: created 2, updated 1, unchanged 5, removed 0, declined skipped 1, errors 0"
         self.assertEqual(
-            menubar.format_done_line(line, "ru"),
+            menubar.format_done_line(en_line, "ru"),
             "готово: создано 2, обновлено 1, без изменений 5, отклонённых пропущено 1",
         )
         self.assertEqual(
-            menubar.format_done_line(line, "en"),
+            menubar.format_done_line(en_line, "en"),
             "done: created 2, updated 1, unchanged 5, declined skipped 1",
         )
 
-        zero_line = "готово: создано 0, обновлено 0, без изменений 0, удалено 0, отклонённых пропущено 0, ошибок 0"
+        legacy_ru_line = "готово: создано 2, обновлено 1, без изменений 5, удалено 0, отклонённых пропущено 1, ошибок 0"
+        self.assertEqual(
+            menubar.format_done_line(legacy_ru_line, "en"),
+            "done: created 2, updated 1, unchanged 5, declined skipped 1",
+        )
+
+        zero_line = "done: created 0, updated 0, unchanged 0, removed 0, declined skipped 0, errors 0"
         self.assertEqual(menubar.format_done_line(zero_line, "ru"), "готово: изменений нет")
         self.assertEqual(menubar.format_done_line(zero_line, "en"), "done: no changes")
 
-    def test_translate_skip_and_error_lines_in_en(self):
-        skip_empty = "пропуск: источник пуст, а копии есть — вероятно, нет VPN. Ничего не трогаю."
-        self.assertTrue(menubar.format_done_line(skip_empty, "en").startswith("skipped: source is empty"))
-        self.assertEqual(menubar.format_done_line(skip_empty, "ru"), skip_empty)
+    def test_translate_skip_and_error_lines(self):
+        skip_empty = "skipped: source is empty while mirrored copies exist — likely no VPN. Leaving destination untouched."
+        self.assertTrue(menubar.format_done_line(skip_empty, "ru").startswith("пропуск: источник пуст"))
+        self.assertEqual(menubar.format_done_line(skip_empty, "en"), skip_empty)
 
-        skip_cal = "пропуск: исходный календарь «Календарь» в аккаунте Exchange сейчас недоступен — вероятно, нет VPN."
-        self.assertIn("source calendar “Календарь” is unavailable", menubar.format_done_line(skip_cal, "en"))
+        skip_cal = 'skipped: source calendar "Calendar" in Exchange account is currently unavailable — likely no VPN.'
+        self.assertIn("исходный календарь «Calendar» недоступен", menubar.format_done_line(skip_cal, "ru"))
 
-        err_access = "ОШИБКА: нет доступа к календарям. Разрешите его в Системных настройках."
-        self.assertIn("no access to Calendars", menubar.format_done_line(err_access, "en"))
+        err_access = "ERROR: no access to Calendars. Grant permission in System Settings."
+        self.assertIn("нет доступа к календарям", menubar.format_done_line(err_access, "ru"))
+
+        legacy_skip = "пропуск: источник пуст, а копии есть — вероятно, нет VPN. Ничего не трогаю."
+        self.assertTrue(menubar.format_done_line(legacy_skip, "en").startswith("skipped: source is empty"))
 
     def test_live_language_switch_updates_all_menu_items(self):
         NSLocale.PREFERRED = ["ru-RU"]
         menubar.LOG.write_text(
-            "[2026-12-08 20:00:00] готово: создано 1, обновлено 0, без изменений 3, удалено 0, отклонённых пропущено 0, ошибок 0\n",
+            "[2026-12-08 20:00:00] done: created 1, updated 0, unchanged 3, removed 0, declined skipped 0, errors 0\n",
             encoding="utf-8",
         )
         app = menubar.ZercalMenuBar()

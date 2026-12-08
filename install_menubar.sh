@@ -9,22 +9,22 @@ LABEL="com.zercal.menubar"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-fail() { echo "Ошибка: $1" >&2; exit 1; }
+fail() { echo "ERROR: $1" >&2; exit 1; }
 
-[ -x "$PY" ] || fail "не найдено окружение Zercal ($PY) — сначала выполните install.sh"
+[ -x "$PY" ] || fail "Zercal environment not found ($PY) — run install.sh first"
 [ -f "$HOME/Applications/Zercal.app/Contents/MacOS/applet" ] \
-  || fail "не найден ~/Applications/Zercal.app — сначала выполните install.sh"
+  || fail "~/Applications/Zercal.app not found — run install.sh first"
 
-echo "==> Ставлю rumps (нужен интернет при первом разе)"
+echo "==> Installing rumps (internet required on first run)"
 "$PY" -c 'import rumps' >/dev/null 2>&1 || "$PY" -m pip install --quiet rumps
 
-echo "==> Копирую menubar.py"
+echo "==> Copying menubar.py"
 cp "$HERE/menubar.py" "$APPSUP/menubar.py"
 if [ -f "$HERE/icon.png" ]; then
   cp "$HERE/icon.png" "$APPSUP/icon.png"
 fi
 
-echo "==> LaunchAgent для menu bar"
+echo "==> Configuring LaunchAgent for menu bar"
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -56,7 +56,7 @@ launchctl bootout "gui/$UID_N/$LABEL" >/dev/null 2>&1 || true
 launchctl bootstrap "gui/$UID_N" "$PLIST"
 
 echo ""
-echo "Готово. Значок Zercal должен появиться в строке меню."
-echo "Лог самого приложения (не синхронизации): ~/Library/Logs/Zercal.menubar.log"
-echo "Перезапустить вручную: launchctl kickstart -k gui/$UID_N/$LABEL"
-echo "Удалить:               launchctl bootout gui/$UID_N/$LABEL && rm '$PLIST'"
+echo "Done. The Zercal icon should now appear in the menu bar."
+echo "Menu bar app log (not sync log): ~/Library/Logs/Zercal.menubar.log"
+echo "Restart manually: launchctl kickstart -k gui/$UID_N/$LABEL"
+echo "Remove:           launchctl bootout gui/$UID_N/$LABEL && rm '$PLIST'"

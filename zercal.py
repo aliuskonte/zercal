@@ -54,11 +54,11 @@ def log(msg):
     print("[%s] %s" % (stamp, msg), flush=True)
 
 def die(msg, code=1):
-    log("ОШИБКА: " + msg)
+    log("ERROR: " + msg)
     sys.exit(code)
 
 def skip(msg):
-    log("пропуск: " + msg)
+    log("skipped: " + msg)
     sys.exit(0)
 
 try:
@@ -66,7 +66,7 @@ try:
     from Foundation import NSDate, NSRunLoop, NSDefaultRunLoopMode, NSURL
     import EventKit
 except ImportError as exc:
-    die("не найден PyObjC (%s). Переустановите окружение: bash install.sh" % exc)
+    die("PyObjC not found (%s). Reinstall environment: bash install.sh" % exc)
 
 EK_ENTITY_EVENT = 0
 EK_SPAN_THIS_EVENT = 0
@@ -80,20 +80,20 @@ EK_SOURCE_EXCHANGE = 1
 def check_config():
     if DETAIL not in DETAIL_MODES:
         die(
-            "ZERCAL_DETAIL=«%s» не поддерживается; допустимо: %s"
+            'ZERCAL_DETAIL="%s" is not supported; valid values: %s'
             % (DETAIL, ", ".join(DETAIL_MODES))
         )
     if DAYS_BACK is None or DAYS_AHEAD is None or DAYS_BACK < 0 or DAYS_AHEAD < 0:
-        die("ZERCAL_DAYS_BACK и ZERCAL_DAYS_AHEAD — целые числа не меньше нуля")
+        die("ZERCAL_DAYS_BACK and ZERCAL_DAYS_AHEAD must be non-negative integers")
     if ALARMS not in ("source", "off") and not ALARMS.isdigit():
         die(
-            "ZERCAL_ALARMS=«%s» не поддерживается; допустимо: source, off "
-            "или число минут до начала" % ALARMS
+            'ZERCAL_ALARMS="%s" is not supported; valid values: source, off, '
+            "or minutes before start" % ALARMS
         )
     if SRC_CALENDAR.strip() == DST_CALENDAR.strip():
         die(
-            "исходный и целевой календари названы одинаково («%s»). "
-            "Переименуйте целевой — иначе скрипт сотрёт исходный." % SRC_CALENDAR
+            'source and destination calendars have the same name ("%s"). '
+            "Rename the destination calendar — otherwise the script would overwrite the source." % SRC_CALENDAR
         )
 
 def request_access(store):
@@ -139,35 +139,35 @@ def account_type(cal):
 
 def describe(calendars):
     items = sorted(
-        "«%s» (%s)" % (c.title() or "?", account_of(c) or "?") for c in calendars
+        '"%s" (%s)' % (c.title() or "?", account_of(c) or "?") for c in calendars
     )
-    return ", ".join(items) or "(ни одного)"
+    return ", ".join(items) or "(none)"
 
 def pick_source(calendars):
     named = [c for c in calendars if (c.title() or "") == SRC_CALENDAR]
     if SRC_ACCOUNT:
-        where = "в аккаунте «%s»" % SRC_ACCOUNT
+        where = 'in account "%s"' % SRC_ACCOUNT
         found = [c for c in named if account_of(c).casefold() == SRC_ACCOUNT.casefold()]
     else:
-        where = "в аккаунте Exchange"
+        where = "in Exchange account"
         found = [c for c in named if account_type(c) == EK_SOURCE_EXCHANGE]
     if not found:
         hint = ""
         if named:
             hint = (
-                " Календарь с таким именем есть в других аккаунтах (%s) — если "
-                "корпоративный календарь не Exchange, укажите ZERCAL_SRC_ACCOUNT."
+                " A calendar with this name exists in other accounts (%s) — if "
+                "your corporate calendar is not Exchange, set ZERCAL_SRC_ACCOUNT."
                 % ", ".join(sorted(set(account_of(c) or "?" for c in named)))
             )
         skip(
-            "исходный календарь «%s» %s сейчас недоступен — вероятно, нет VPN "
-            "или аккаунт отключён.%s Все календари: %s"
+            'source calendar "%s" %s is currently unavailable — likely no VPN '
+            "or account disabled.%s Available calendars: %s"
             % (SRC_CALENDAR, where, hint, describe(calendars))
         )
     if len(found) > 1:
         die(
-            "календарей «%s» %s несколько — переименуйте лишние или укажите "
-            "аккаунт точнее через ZERCAL_SRC_ACCOUNT" % (SRC_CALENDAR, where)
+            'multiple "%s" calendars found %s — rename extras or specify '
+            "the account via ZERCAL_SRC_ACCOUNT" % (SRC_CALENDAR, where)
         )
     return found[0]
 
@@ -177,8 +177,8 @@ def pick_destination(calendars):
     if not found:
         if named:
             die(
-                "целевой календарь «%s» найден, но не в аккаунте «%s», а в: %s. "
-                "Создайте его в iCloud (или укажите аккаунт через ZERCAL_DST_ACCOUNT)"
+                'destination calendar "%s" found, but not in account "%s" (found in: %s). '
+                "Create it in iCloud (or specify the account via ZERCAL_DST_ACCOUNT)"
                 % (
                     DST_CALENDAR,
                     DST_ACCOUNT,
@@ -186,20 +186,20 @@ def pick_destination(calendars):
                 )
             )
         die(
-            "целевой календарь «%s» не найден. Создайте его в приложении "
-            "«Календарь» в аккаунте «%s». Все календари: %s"
+            'destination calendar "%s" not found. Create it in Apple Calendar '
+            'under account "%s". Available calendars: %s'
             % (DST_CALENDAR, DST_ACCOUNT, describe(calendars))
         )
     if len(found) > 1:
         die(
-            "календарей «%s» в аккаунте «%s» несколько — переименуйте лишние"
+            'multiple "%s" calendars found in account "%s" — rename extras'
             % (DST_CALENDAR, DST_ACCOUNT)
         )
     cal = found[0]
     if account_type(cal) == EK_SOURCE_LOCAL:
         die(
-            "целевой календарь «%s» лежит «На моём Mac» — такие календари на телефон "
-            "не попадают, создайте его в iCloud" % DST_CALENDAR
+            'destination calendar "%s" is under "On My Mac" — local calendars '
+            "do not sync to your phone; create it in iCloud" % DST_CALENDAR
         )
     return cal
 
@@ -320,15 +320,15 @@ def parse_marker(notes):
 
 def drifted(dst_event, src_event, title, location):
     if (dst_event.title() or "").strip() != (title or ""):
-        return "тему"
+        return "title"
     if (dst_event.location() or "").strip() != (location or ""):
-        return "место"
+        return "location"
     if src_event.isAllDay() or dst_event.isAllDay():
         return None
     if nsdate_to_ts(dst_event.startDate()) != nsdate_to_ts(src_event.startDate()):
-        return "время"
+        return "time"
     if nsdate_to_ts(dst_event.endDate()) != nsdate_to_ts(src_event.endDate()):
-        return "время"
+        return "time"
     return None
 
 def declined_by_me(event):
@@ -363,18 +363,18 @@ def main():
     store = EventKit.EKEventStore.alloc().init()
     if not request_access(store):
         die(
-            "нет доступа к календарям. Разрешите его в «Системные настройки → "
-            "Конфиденциальность и безопасность → Календари» для этого приложения "
-            "(в списке оно называется так же, как файл .app в Finder)."
+            "no access to Calendars. Grant permission in System Settings -> "
+            "Privacy & Security -> Calendars for this app "
+            "(listed under its .app name in Finder)."
         )
 
     calendars = list(store.calendarsForEntityType_(EK_ENTITY_EVENT) or [])
     src_cal = pick_source(calendars)
     dst_cal = pick_destination(calendars)
     if src_cal.calendarIdentifier() == dst_cal.calendarIdentifier():
-        die("источник и приёмник — один и тот же календарь")
+        die("source and destination are the same calendar")
     if not dst_cal.allowsContentModifications():
-        die("целевой календарь «%s» доступен только для чтения" % DST_CALENDAR)
+        die('destination calendar "%s" is read-only' % DST_CALENDAR)
 
     start = NSDate.dateWithTimeIntervalSinceNow_(-DAYS_BACK * 86400)
     end = NSDate.dateWithTimeIntervalSinceNow_(DAYS_AHEAD * 86400)
@@ -393,7 +393,7 @@ def main():
     dst_events = list(store.eventsMatchingPredicate_(dst_pred) or [])
 
     log(
-        "источник «%s» (%s): %d событий; приёмник «%s» (%s): %d событий"
+        'source "%s" (%s): %d events; destination "%s" (%s): %d events'
         % (
             SRC_CALENDAR, account_of(src_cal), len(src_events),
             DST_CALENDAR, account_of(dst_cal), len(dst_events),
@@ -401,7 +401,7 @@ def main():
     )
 
     if not src_events and GUARD_EMPTY_SOURCE and dst_events:
-        skip("источник пуст, а копии есть — вероятно, нет VPN. Ничего не трогаю.")
+        skip("source is empty while mirrored copies exist — likely no VPN. Leaving destination untouched.")
 
     existing = {}
     orphans = []
@@ -459,7 +459,7 @@ def main():
                 skipped += 1
                 continue
             if why:
-                log("копию «%s» правили вручную (%s) — возвращаю значения из источника" % (title, why))
+                log('mirrored copy "%s" was edited manually (%s) — restoring values from source' % (title, why))
             is_new = False
         else:
             dst_ev = EventKit.EKEvent.eventWithEventStore_(store)
@@ -476,7 +476,7 @@ def main():
             updated += 0 if is_new else 1
         else:
             failed += 1
-            log("не удалось сохранить «%s»: %s" % (title, err))
+            log('failed to save "%s": %s' % (title, err))
 
     for key, (dst_ev, _fp) in existing.items():
         if key in seen:
@@ -488,7 +488,7 @@ def main():
             removed += 1
         else:
             failed += 1
-            log("не удалось удалить копию: %s" % err)
+            log("failed to remove stale copy: %s" % err)
 
     series_done = set()
     for dst_ev in orphans:
@@ -504,15 +504,15 @@ def main():
             removed += 1
         else:
             failed += 1
-            log("не удалось удалить лишнее событие: %s" % err)
+            log("failed to remove orphan event: %s" % err)
 
     ok, err = store.commit_(None)
     if not ok:
-        die("не удалось сохранить изменения: %s" % err)
+        die("failed to commit changes: %s" % err)
 
     log(
-        "готово: создано %d, обновлено %d, без изменений %d, удалено %d, "
-        "отклонённых пропущено %d, ошибок %d"
+        "done: created %d, updated %d, unchanged %d, removed %d, "
+        "declined skipped %d, errors %d"
         % (created, updated, skipped, removed, declined, failed)
     )
 
@@ -524,6 +524,6 @@ if __name__ == "__main__":
     except Exception as exc:
         import traceback
 
-        log("необработанная ошибка: %s" % exc)
+        log("unhandled error: %s" % exc)
         traceback.print_exc()
         sys.exit(1)

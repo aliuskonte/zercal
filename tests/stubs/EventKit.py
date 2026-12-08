@@ -178,7 +178,7 @@ class FakeStore:
 
     def removeEvent_span_commit_error_(self, event, span, commit, error):
         if event not in self.events:
-            return (False, "нет такого события")
+            return (False, "event not found")
         victims = [event]
         if span == 1 and event.calendarItemExternalIdentifier():
             victims = [

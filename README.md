@@ -65,7 +65,7 @@ It displays the timestamp and summary of the latest sync and provides:
 - **Language** (`Язык`) — switch the menu bar UI on the fly between **English** and **Русский** (defaults to your macOS system language and remembers your choice);
 - **Logs** (`Логи`) — open the sync log file.
 
-*(Note: raw entries inside `~/Library/Logs/Zercal.log` are written in Russian, while the menu bar translates status lines into the selected UI language.)*
+*(Note: log files are written in English, while the menu bar displays status summaries in the selected UI language.)*
 
 Clicking **Quit** (`Выход`) in the menu stops the menu bar app cleanly without forcing an automatic restart. To launch it again, open `~/Applications/Zercal.app` from Finder, Launchpad, or Spotlight.
 

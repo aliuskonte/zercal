@@ -13,8 +13,8 @@ rm -rf "$HOME/Applications/Zercal.app"
 rm -rf "$HOME/Library/Application Support/Zercal"
 tccutil reset Calendar com.zercal.app >/dev/null 2>&1 || true
 
-echo "Zercal удалён."
+echo "Zercal removed."
 if [ -f "$LOG" ]; then
-  echo "Лог оставлен: $LOG — удалить: rm \"$LOG\""
+  echo "Log kept: $LOG — delete with: rm \"$LOG\""
 fi
 exit 0
